@@ -1,0 +1,4 @@
+# railway up 으로 올리지 않을 로컬 파일 (.gitignore 는 따로 적용됨)
+docs/호텔홈페이지관리.html
+/*.pdf
+.claude/
