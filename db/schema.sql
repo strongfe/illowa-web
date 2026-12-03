@@ -86,3 +86,11 @@ CREATE TABLE IF NOT EXISTS web_allotment_log (
   changes     JSONB NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- 2026-12-03: 예약내역 검색 (야놀자 "예약내역 통합검색"식) — 입실 처리, 예약 당시 숙박 입실·퇴실 시각
+ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS stay_in       TEXT;                    -- 숙박 입실 시각 'HH:MM' (예약 당시)
+ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS stay_out      TEXT;                    -- 숙박 퇴실 시각
+ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS checked_in_at TIMESTAMPTZ;             -- 입실 완료 처리 시각
+ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS room_no       TEXT NOT NULL DEFAULT '';-- 입실 호수
+ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS guest_count   INT;                     -- 실제 입실 인원
+CREATE INDEX IF NOT EXISTS web_reservations_created_idx ON web_reservations (created_at);

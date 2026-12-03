@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 // Main nav — always visible
 const MAIN_NAV = [
-  { href: '/admin/hotel/web-reserve', label: '홈페이지 예약', icon: '🌐' },
+  { href: '/admin/hotel/web-reserve', label: '예약내역 검색', icon: '🔎' },
   { href: '/admin/hotel/sales-calendar', label: '판매 캘린더', icon: '🗓️' },
   { href: '/admin/hotel/sales', label: '판매 입력', icon: '📝' },
   { href: '/admin/hotel/bookings', label: '연박 현황', icon: '🛏️' },

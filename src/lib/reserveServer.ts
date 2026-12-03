@@ -43,6 +43,11 @@ export interface ReservationRow {
   payment_method: string | null;
   paid_at: string | null;
   refunded_at: string | null;
+  stay_in: string | null;
+  stay_out: string | null;
+  checked_in_at: string | null;
+  room_no: string;
+  guest_count: number | null;
   /** 무통장 입금 기한 (한국 시간 'MM/DD HH:MM') */
   pay_deadline: string;
 }
@@ -184,6 +189,10 @@ export async function createReservation(input: Partial<ReservationRequest>, ip: 
   const slot = daesilTime ? daesilSlot(room, checkIn, daesilTime, ovs[checkIn]) : null;
   const daesilHours = slot ? slot.plan.hours : null;
   const daesilEnd = slot ? slot.end : null;
+  // 숙박은 예약 당시 입실(첫 박)·퇴실(마지막 박) 시각을 남긴다
+  const lastNight = addDays(checkOut, -1);
+  const stayIn = mode === 'stay' ? stayTimes(room, checkIn, ovs[checkIn]).in : null;
+  const stayOut = mode === 'stay' ? stayTimes(room, lastNight, ovs[lastNight]).out : null;
 
   await expireUnpaid();
   const row = await db().begin(async (tx) => {
@@ -207,10 +216,11 @@ export async function createReservation(input: Partial<ReservationRequest>, ip: 
       const tossOrderId = payMethod === 'card' ? `${code}-${crypto.randomBytes(8).toString('hex')}` : null;
       const [r] = await tx<ReservationRow[]>`
         INSERT INTO web_reservations
-          (code, mode, room_key, room_name, check_in, check_out, daesil_time, daesil_hours, daesil_end,
+          (code, mode, room_key, room_name, check_in, check_out, daesil_time, daesil_hours, daesil_end, stay_in, stay_out,
            guest_name, phone, visit, car_no, request, pay_method, amount, status, toss_order_id, ip)
         VALUES
           (${code}, ${mode}, ${room.key}, ${room.name}, ${checkIn}, ${checkOut}, ${daesilTime}, ${daesilHours}, ${daesilEnd},
+           ${stayIn}, ${stayOut},
            ${guestName}, ${phone}, ${visit}, ${carNo}, ${request}, ${payMethod}, ${amount}, ${status}, ${tossOrderId}, ${ip})
         ON CONFLICT (code) DO NOTHING
         RETURNING *, to_char((created_at + make_interval(mins => ${TRANSFER_DEADLINE_MINUTES})) AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS pay_deadline
@@ -266,18 +276,98 @@ export function usageText(r: Pick<ReservationRow, 'mode' | 'room_name' | 'check_
 // 관리자
 // ─────────────────────────────────────────────────────────────
 
-export async function listReservations(from: string, to: string, status: string | null) {
+export interface ReservationSearch {
+  /** checkin = 입실일, created = 예약일, stay = 그 기간에 객실을 쓰는 예약(투숙일) */
+  basis: 'checkin' | 'created' | 'stay';
+  from: string;
+  to: string;
+  room?: string | null;
+  status?: ReservationStatus | null;
+  pay?: 'transfer' | 'card' | null;
+  /** 검색어와 검색 대상 */
+  q?: string;
+  qField?: 'name' | 'phone' | 'code';
+}
+
+export interface SearchRow extends ReservationRow {
+  /** 예약일시 (한국 시간 'YYYY-MM-DD HH:MM:SS') */
+  created_kst: string;
+  /** 입실 완료 처리 시각 (한국 시간 'MM/DD HH:MM') */
+  checked_in_kst: string | null;
+}
+
+/** 예약내역 검색. 숙박/대실 탭·입실 상태·정렬·쪽 나누기는 화면에서 한다 (호텔 직접 예약은 건수가 많지 않다) */
+export async function searchReservations(p: ReservationSearch) {
   await expireUnpaid();
   const sql = db();
-  return sql<ReservationRow[]>`
-    SELECT *, to_char((created_at + make_interval(mins => ${TRANSFER_DEADLINE_MINUTES})) AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS pay_deadline FROM web_reservations
-    WHERE check_in BETWEEN ${from} AND ${to}
-      ${status ? sql`AND status = ${status}` : sql``}
-    ORDER BY check_in, created_at
+  const q = (p.q ?? '').trim();
+  const digits = q.replace(/\D/g, '');
+  const keyword = !q
+    ? sql``
+    : p.qField === 'phone'
+      ? digits ? sql`AND phone LIKE ${`%${digits}%`}` : sql`AND false`
+      : p.qField === 'code'
+        ? sql`AND code ILIKE ${`%${q}%`}`
+        : sql`AND guest_name ILIKE ${`%${q}%`}`;
+  const range =
+    p.basis === 'created'
+      ? sql`(created_at AT TIME ZONE 'Asia/Seoul')::date BETWEEN ${p.from} AND ${p.to}`
+      : p.basis === 'stay'
+        ? sql`check_in <= ${p.to} AND check_out > ${p.from}`
+        : sql`check_in BETWEEN ${p.from} AND ${p.to}`;
+  return sql<SearchRow[]>`
+    SELECT *,
+      to_char((created_at + make_interval(mins => ${TRANSFER_DEADLINE_MINUTES})) AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS pay_deadline,
+      to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') AS created_kst,
+      to_char(checked_in_at AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS checked_in_kst
+    FROM web_reservations
+    WHERE ${range}
+      ${p.room ? sql`AND room_key = ${p.room}` : sql``}
+      ${p.status ? sql`AND status = ${p.status}` : sql``}
+      ${p.pay ? sql`AND pay_method = ${p.pay}` : sql``}
+      ${keyword}
+    ORDER BY check_in DESC, created_at DESC
+    LIMIT 3000
   `;
 }
 
-export async function updateReservation(id: number, next: { status?: ReservationStatus; adminMemo?: string }) {
+export interface WeekDay {
+  day: string;
+  daesil: number;   // 그날 대실 입실
+  stay: number;     // 그날 숙박 입실
+  cont: number;     // 연박으로 투숙 중 (그 전에 입실)
+}
+
+/** 7일 간의 입실 현황 + 확인 대기(입금 확인 필요) 건수. 취소·결제 중은 세지 않는다 */
+export async function weekSummary(from: string) {
+  await expireUnpaid();
+  const sql = db();
+  const [days, [pending]] = await Promise.all([
+    sql<WeekDay[]>`
+      SELECT d::date::text AS day,
+        count(r.id) FILTER (WHERE r.mode = 'daesil' AND r.check_in = d::date)::int AS daesil,
+        count(r.id) FILTER (WHERE r.mode = 'stay' AND r.check_in = d::date)::int AS stay,
+        count(r.id) FILTER (WHERE r.mode = 'stay' AND r.check_in < d::date)::int AS cont
+      FROM generate_series(${from}::date, ${addDays(from, 6)}::date, interval '1 day') AS d
+      LEFT JOIN web_reservations r
+        ON r.check_in <= d::date AND d::date < r.check_out AND r.status IN ('pending', 'confirmed', 'no_show')
+      GROUP BY 1 ORDER BY 1
+    `,
+    sql<{ n: number }[]>`SELECT count(*)::int AS n FROM web_reservations WHERE status = 'pending'`,
+  ]);
+  return { days, pending: pending.n };
+}
+
+export interface ReservationUpdate {
+  status?: ReservationStatus;
+  adminMemo?: string;
+  /** 입실 완료 처리 / 해제 */
+  checkedIn?: boolean;
+  roomNo?: string;
+  guestCount?: number | null;
+}
+
+export async function updateReservation(id: number, next: ReservationUpdate) {
   const sql = db();
   const [before] = await sql<ReservationRow[]>`SELECT * FROM web_reservations WHERE id = ${id}`;
   if (!before) throw new ReserveError('예약을 찾을 수 없습니다', 404);
@@ -310,6 +400,10 @@ export async function updateReservation(id: number, next: { status?: Reservation
     UPDATE web_reservations SET
       status = ${next.status ?? before.status},
       admin_memo = ${next.adminMemo ?? before.admin_memo},
+      checked_in_at = CASE ${next.checkedIn ?? null}::boolean
+                        WHEN true THEN COALESCE(checked_in_at, now()) WHEN false THEN NULL ELSE checked_in_at END,
+      room_no = ${next.roomNo ?? before.room_no},
+      guest_count = ${next.guestCount === undefined ? before.guest_count : next.guestCount},
       updated_at = now()
     WHERE id = ${id}
     RETURNING *, to_char((created_at + make_interval(mins => ${TRANSFER_DEADLINE_MINUTES})) AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS pay_deadline
