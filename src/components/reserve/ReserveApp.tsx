@@ -20,9 +20,9 @@ import {
 } from 'lucide-react';
 import { DAESIL_START_TIMES, BOOKABLE_DAYS, CANCEL_POLICY } from '@/data/reserveConfig';
 import {
-  RESERVE_ROOMS, PHONE_RE, WEEK, addDays, daesilSlot, fmtDay, fmtDuration, formatPhone, isPastTime, isSellable,
-  nightsBetween, priceOf, todayKST, won,
-  type AvailabilityItem, type Mode, type PayMethod, type ReservationRequest, type ReserveRoom,
+  RESERVE_ROOMS, PHONE_RE, WEEK, addDays, daesilPlan, daesilTimeOptions, fmtDay, fmtDuration, formatPhone,
+  isPastTime, isSellable, nightsBetween, priceOf, slotOf, todayKST, won,
+  type AvailabilityItem, type DaesilPlan, type Mode, type PayMethod, type ReservationRequest, type ReserveRoom,
 } from '@/lib/reserveCore';
 
 type Step = 'list' | 'form' | 'done';
@@ -85,24 +85,44 @@ export default function ReserveApp() {
     loading ? null : avail.rooms?.find((x) => x.key === r.key)?.remaining ?? 0;
 
   const nights = mode === 'stay' ? nightsBetween(checkIn, checkOut) : 0;
-  const price = (r: ReserveRoom) => priceOf(r, mode, checkIn, checkOut);
+  // 요금·대실 조건·숙박 시간은 서버 값(판매 캘린더 반영)을 쓰고, 불러오기 전에는 기본값으로 보여 준다
+  const itemOf = (r: ReserveRoom) => (loading ? undefined : avail.rooms?.find((x) => x.key === r.key));
+  const planOf = (r: ReserveRoom) => itemOf(r)?.daesil ?? daesilPlan(r, checkIn);
+  const price = (r: ReserveRoom) => itemOf(r)?.price ?? priceOf(r, mode, checkIn, checkOut);
+  const stayInfo = (r: ReserveRoom) => {
+    const t = itemOf(r)?.stayTimes;
+    return t?.changed ? `입실 ${t.in} · 퇴실 ${t.out}` : r.checkInfo.replace('체크인 ', '입실 ').replace('체크아웃 ', '퇴실 ');
+  };
+  const served = !loading && avail.rooms !== null;
 
+  // 입실 시각 선택지: 그날 판매하는 대실 조건을 모두 덮는 30분 단위
+  const timeOptions = mode === 'daesil' && served
+    ? daesilTimeOptions(avail.rooms!.flatMap((x) => (x.daesil ? [x.daesil] : [])))
+    : DAESIL_START_TIMES;
   // 오늘 대실이면 이미 지난 시각은 못 고른다 → 고른 시각이 지났으면 가장 빠른 가능 시각으로
-  const openTimes = DAESIL_START_TIMES.filter((t) => !isPastTime(checkIn, t, today));
+  const openTimes = timeOptions.filter((t) => !isPastTime(checkIn, t, today));
   const daesilTime = openTimes.includes(pickedTime) ? pickedTime : openTimes[0] ?? pickedTime;
   const daesilClosedToday = mode === 'daesil' && openTimes.length === 0;
 
-  // 대실: 그 시각에 입실 가능한 타입만 / 숙박: 연박은 2박 이상 / 당일특가는 오늘만
+  // 대실: 그 시각에 입실 가능한 타입만 / 숙박: 연박은 2박 이상 / 당일특가는 오늘만 / 마감한 날은 빼고
   const visibleRooms = daesilClosedToday
     ? []
-    : RESERVE_ROOMS.filter((r) => isSellable(r, mode, checkIn, checkOut, today, mode === 'daesil' ? daesilTime : null));
+    : RESERVE_ROOMS.filter((r) => {
+        if (served) {
+          const it = itemOf(r);
+          if (!it) return false; // 서버가 뺀 타입 (판매 캘린더에서 마감 등)
+          return mode === 'stay' || (!!it.daesil && !!slotOf(it.daesil, daesilTime));
+        }
+        return isSellable(r, mode, checkIn, checkOut, today, mode === 'daesil' ? daesilTime : null);
+      });
 
-  const summary = {
+  const summary: Summary = {
     mode,
     checkIn,
     checkOut,
     nights,
     daesilTime,
+    daesilPlan: room ? planOf(room) : null,
   };
 
   const submit = async (data: FormData): Promise<SubmitResult> => {
@@ -195,7 +215,7 @@ export default function ReserveApp() {
         {/* 대실 입실 시간 */}
         {mode === 'daesil' && (
           <div className="flex gap-2 overflow-x-auto px-4 pb-3 no-scrollbar">
-            {DAESIL_START_TIMES.map((t) => (
+            {timeOptions.map((t) => (
               <button
                 key={t}
                 disabled={!openTimes.includes(t)}
@@ -225,7 +245,8 @@ export default function ReserveApp() {
               mode={mode}
               price={price(r)}
               nights={nights}
-              daesilInfo={daesilInfo(r, checkIn, daesilTime)}
+              daesilInfo={daesilInfo(planOf(r), daesilTime)}
+              stayInfo={stayInfo(r)}
               remaining={remaining}
               soldOut={soldOut}
               onSelect={() => {
@@ -315,13 +336,14 @@ function PrototypeNotice() {
 // ─────────────────────────────────────────────────────────────
 
 function RoomCard({
-  room, mode, price, nights, daesilInfo, remaining, soldOut, onSelect,
+  room, mode, price, nights, daesilInfo, stayInfo, remaining, soldOut, onSelect,
 }: {
   room: ReserveRoom;
   mode: Mode;
   price: number;
   nights: number;
   daesilInfo: string;
+  stayInfo: string;
   remaining: number | null; // null = 확인 중
   soldOut: boolean;
   onSelect: () => void;
@@ -381,7 +403,7 @@ function RoomCard({
             {mode === 'stay' ? (
               <>
                 <p className="font-semibold text-neutral-800">숙박</p>
-                <p>{room.checkInfo.replace('체크인 ', '입실 ').replace('체크아웃 ', '퇴실 ')}</p>
+                <p>{stayInfo}</p>
               </>
             ) : (
               <>
@@ -549,11 +571,13 @@ type Summary = {
   checkOut: string;
   nights: number;
   daesilTime: string;
+  /** 고른 객실의 그날 대실 조건 (판매 캘린더 반영) */
+  daesilPlan: DaesilPlan | null;
 };
 
 /** 대실 이용 시간 안내: '14:00~20:00 (6시간)' */
-function daesilInfo(room: ReserveRoom, checkIn: string, time: string) {
-  const slot = daesilSlot(room, checkIn, time);
+function daesilInfo(plan: DaesilPlan | null, time: string) {
+  const slot = plan ? slotOf(plan, time) : null;
   return slot ? `${time}~${slot.end} 이용 (${fmtDuration(slot.minutes)})` : '';
 }
 
@@ -566,7 +590,7 @@ function UsageLines({ room, summary }: { room: ReserveRoom; summary: Summary }) 
       <dd>
         {summary.mode === 'stay'
           ? `${fmtDay(summary.checkIn)} ~ ${fmtDay(summary.checkOut)} (${summary.nights}박)`
-          : `${fmtDay(summary.checkIn)} ${daesilInfo(room, summary.checkIn, summary.daesilTime)}`}
+          : `${fmtDay(summary.checkIn)} ${daesilInfo(summary.daesilPlan, summary.daesilTime)}`}
       </dd>
     </dl>
   );

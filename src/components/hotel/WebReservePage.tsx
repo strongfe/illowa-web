@@ -9,13 +9,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
-  PAY_LABELS, STATUS_LABELS, addDays, fmtDay, nightsBetween, todayKST, won, type ReservationStatus,
+  PAY_LABELS, RESERVE_ROOMS, STATUS_LABELS, addDays, fmtDay, nightsBetween, todayKST, won, type ReservationStatus,
 } from '@/lib/reserveCore';
 
 interface Row {
   id: number;
   code: string;
   mode: 'stay' | 'daesil';
+  room_key: string;
   room_name: string;
   check_in: string;
   check_out: string;
@@ -58,11 +59,19 @@ const fmtCreated = (s: string) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-export default function WebReservePage() {
+interface Focus {
+  date: string;
+  room: string | null;
+  mode: 'stay' | 'daesil' | null;
+}
+
+export default function WebReservePage({ focus: initialFocus = null }: { focus?: Focus | null }) {
   const today = todayKST();
-  const [tab, setTab] = useState<ReservationStatus | 'all'>('pending');
-  const [from, setFrom] = useState(addDays(today, -3));
-  const [to, setTo] = useState(addDays(today, 60));
+  // 판매 캘린더에서 넘어오면 그날 객실을 차지하는 예약만 (여러 박 숙박은 2주 전 입실까지 찾는다)
+  const [focus, setFocus] = useState<Focus | null>(initialFocus);
+  const [tab, setTab] = useState<ReservationStatus | 'all'>(initialFocus ? 'all' : 'pending');
+  const [from, setFrom] = useState(initialFocus ? addDays(initialFocus.date, -14) : addDays(today, -3));
+  const [to, setTo] = useState(initialFocus ? initialFocus.date : addDays(today, 60));
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
@@ -91,6 +100,12 @@ export default function WebReservePage() {
       clearInterval(timer);
     };
   }, [load]);
+
+  const visible = focus
+    ? rows?.filter((r) =>
+        r.check_in <= focus.date && focus.date < r.check_out &&
+        (!focus.room || r.room_key === focus.room) && (!focus.mode || r.mode === focus.mode))
+    : rows;
 
   const update = async (r: Row, body: { status?: ReservationStatus; adminMemo?: string }, ask?: string) => {
     if (ask && !window.confirm(ask)) return;
@@ -134,12 +149,31 @@ export default function WebReservePage() {
         ))}
       </div>
 
+      {focus && (
+        <div className="mb-3 flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-800">
+          <span>
+            {fmtDay(focus.date)} 이용
+            {focus.mode && ` · ${focus.mode === 'stay' ? '숙박' : '대실'}`}
+            {focus.room && ` · ${RESERVE_ROOMS.find((x) => x.key === focus.room)?.name ?? focus.room}`} 예약만 보는 중
+          </span>
+          <button
+            onClick={() => {
+              setFocus(null);
+              setFrom(addDays(today, -3));
+              setTo(addDays(today, 60));
+            }}
+            className="ml-auto rounded border border-blue-300 bg-[#fff] px-2 py-0.5 text-xs"
+          >
+            전체 보기
+          </button>
+        </div>
+      )}
       {error && <p className="mb-3 rounded bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {rows === null && <p className="py-10 text-center text-gray-500">불러오는 중…</p>}
-      {rows?.length === 0 && !error && <p className="py-10 text-center text-gray-500">해당 예약이 없습니다.</p>}
+      {visible?.length === 0 && !error && <p className="py-10 text-center text-gray-500">해당 예약이 없습니다.</p>}
 
       <div className="space-y-3">
-        {rows?.map((r) => (
+        {visible?.map((r) => (
           <article key={r.id} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
               <span className={`rounded px-2 py-0.5 text-xs font-semibold ${BADGE[r.status]}`}>{STATUS_LABELS[r.status]}</span>

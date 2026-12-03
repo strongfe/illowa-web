@@ -61,6 +61,8 @@ const toMin = (t: string) => {
   return h * 60 + m;
 };
 const toTime = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+/** 시(소수 가능) → 'HH:MM' */
+export const fmtHour = (h: number) => toTime(Math.round(h * 60));
 export const fmtDuration = (min: number) =>
   min % 60 === 0 ? `${min / 60}시간` : `${Math.floor(min / 60)}시간 ${min % 60}분`;
 
@@ -77,8 +79,23 @@ export const occupiedDates = (mode: Mode, checkIn: string, checkOut: string) =>
     ? [checkIn]
     : Array.from({ length: nightsBetween(checkIn, checkOut) }, (_, i) => addDays(checkIn, i));
 
+// ── 판매 캘린더에서 날짜별로 바꾼 값 ──
+/** 비어 있는 항목은 기본값(reserveConfig·rooms.json)을 쓴다 */
+export interface DayOverride {
+  closed?: boolean;
+  price?: number | null;
+  timeIn?: string | null;   // 숙박 입실 / 대실 입실 가능 시작
+  timeOut?: string | null;  // 숙박 퇴실 / 대실 퇴실 마감
+  maxHours?: number | null; // 대실 최대 이용 시간
+}
+/** 날짜('YYYY-MM-DD') → 그날 바꾼 값 (한 객실 타입 기준) */
+export type Overrides = Record<string, DayOverride | undefined>;
+
+export const TIME_RE = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
+
 // ── 요금 ──
-export function stayNightPrice(room: ReserveRoom, k: string) {
+export function stayNightPrice(room: ReserveRoom, k: string, ov?: DayOverride) {
+  if (ov?.price != null) return ov.price;
   const day = dayOfWeek(k);
   if (day === 5) return room.stayPrice.fri;
   if (day === 6) return room.stayPrice.sat;
@@ -86,18 +103,37 @@ export function stayNightPrice(room: ReserveRoom, k: string) {
   return room.stayPrice.weekday;
 }
 
-/** 그날의 대실 조건 (요금·입실 가능 시간·최대 이용 시간) */
-export function daesilPlan(room: ReserveRoom, k: string): DaesilPlan | null {
+/** 숙박 기본 입실·퇴실 시각 (그 박의 입실일 기준). 당일특가는 늦게 들어오고 일찍 나간다 */
+export function stayTimes(room: ReserveRoom, k: string, ov?: DayOverride) {
+  const day = dayOfWeek(k);
+  const weekendNight = day === 5 || day === 6;
+  const base = room.todayOnly
+    ? { in: day === 6 ? '21:00' : '18:00', out: weekendNight ? '11:00' : '12:00' }
+    : { in: '15:00', out: weekendNight ? '12:00' : '13:00' };
+  return { in: ov?.timeIn ?? base.in, out: ov?.timeOut ?? base.out };
+}
+
+/** 그날의 대실 조건 (요금·입실 가능 시간·최대 이용 시간). open/close 는 시(소수 가능) */
+export function daesilPlan(room: ReserveRoom, k: string, ov?: DayOverride): DaesilPlan | null {
   if (!room.daesil) return null;
   const p = isDaesilWeekend(k) ? room.daesil.weekend : room.daesil.weekday;
   const satOpen = dayOfWeek(k) === 6 ? SAT_OPEN[room.key] : undefined;
-  return satOpen ? { ...p, open: satOpen } : p;
+  return {
+    price: ov?.price ?? p.price,
+    open: ov?.timeIn ? toMin(ov.timeIn) / 60 : satOpen ?? p.open,
+    close: ov?.timeOut ? toMin(ov.timeOut) / 60 : p.close,
+    hours: ov?.maxHours ?? p.hours,
+  };
 }
 
 /** 이 시각에 입실하면 언제까지 쓸 수 있나. 입실 가능 시간 밖이면 null */
-export function daesilSlot(room: ReserveRoom, k: string, time: string) {
-  const p = daesilPlan(room, k);
-  if (!p) return null;
+export function daesilSlot(room: ReserveRoom, k: string, time: string, ov?: DayOverride) {
+  const p = daesilPlan(room, k, ov);
+  return p ? slotOf(p, time) : null;
+}
+
+/** 대실 조건(plan)으로 이용 시간 계산 — 화면은 서버가 준 그날의 plan 으로 계산한다 */
+export function slotOf(p: DaesilPlan, time: string) {
   const start = toMin(time);
   const close = p.close * 60;
   if (start < p.open * 60 || close - start < DAESIL_MIN_MINUTES) return null;
@@ -105,17 +141,22 @@ export function daesilSlot(room: ReserveRoom, k: string, time: string) {
   return { end: toTime(end), minutes: end - start, plan: p };
 }
 
-export function priceOf(room: ReserveRoom, mode: Mode, checkIn: string, checkOut: string) {
-  if (mode === 'daesil') return daesilPlan(room, checkIn)?.price ?? 0;
-  return occupiedDates('stay', checkIn, checkOut).reduce((sum, k) => sum + stayNightPrice(room, k), 0);
+export function priceOf(room: ReserveRoom, mode: Mode, checkIn: string, checkOut: string, ovs: Overrides = {}) {
+  if (mode === 'daesil') return daesilPlan(room, checkIn, ovs[checkIn])?.price ?? 0;
+  return occupiedDates('stay', checkIn, checkOut).reduce((sum, k) => sum + stayNightPrice(room, k, ovs[k]), 0);
 }
 
 /** 이 조건에서 노출(판매)되는 타입인가. 대실은 입실 시각(daesilTime)까지 본다 */
 export function isSellable(
   room: ReserveRoom, mode: Mode, checkIn: string, checkOut: string, today: string, daesilTime?: string | null,
+  ovs: Overrides = {},
 ) {
   if (room.todayOnly && checkIn !== today) return false;
-  if (mode === 'daesil') return !!room.daesil && (!daesilTime || !!daesilSlot(room, checkIn, daesilTime));
+  // 판매 캘린더에서 마감한 날이 하루라도 끼면 팔지 않는다
+  if (occupiedDates(mode, checkIn, checkOut).some((k) => ovs[k]?.closed)) return false;
+  if (mode === 'daesil') {
+    return !!room.daesil && (!daesilTime || !!daesilSlot(room, checkIn, daesilTime, ovs[checkIn]));
+  }
   const nights = nightsBetween(checkIn, checkOut);
   return nights >= room.minNights;
 }
@@ -138,8 +179,19 @@ export function validateDates(mode: Mode, checkIn: string, checkOut: string, tod
   return null;
 }
 
+/** 대실 입실 시각 형식 (30분 단위). 실제로 가능한지는 타입별 plan(daesilSlot)이 판단한다 */
 export const isDaesilTime = (t: unknown): t is string =>
-  typeof t === 'string' && DAESIL_START_TIMES.includes(t);
+  typeof t === 'string' && /^([01]\d|2[0-3]):(00|30)$/.test(t);
+
+/** 입실 시각 선택지: 그날 판매하는 대실 조건들을 모두 덮는 30분 단위 목록 */
+export function daesilTimeOptions(plans: DaesilPlan[]) {
+  if (plans.length === 0) return DAESIL_START_TIMES;
+  const first = Math.ceil((Math.min(...plans.map((p) => p.open)) * 60) / 30) * 30;
+  const last = Math.max(...plans.map((p) => p.close * 60)) - DAESIL_MIN_MINUTES;
+  const out: string[] = [];
+  for (let m = first; m <= last && m < 24 * 60; m += 30) out.push(toTime(m));
+  return out;
+}
 
 /** 오늘 대실이면 이미 지난 입실 시각은 고를 수 없다 */
 export const isPastTime = (checkIn: string, time: string, today: string) =>
@@ -155,13 +207,17 @@ export const formatPhone = (v: string) => {
 };
 
 export { RESERVE_ROOMS };
-export type { ReserveRoom };
+export type { ReserveRoom, DaesilPlan };
 
 // ── API 주고받는 모양 ──
 export interface AvailabilityItem {
   key: string;
   remaining: number;
   price: number;
+  /** 대실: 그날의 조건 (판매 캘린더 반영) */
+  daesil: DaesilPlan | null;
+  /** 숙박: 입실일 기준 입실·퇴실 시각, 기본값과 다르면 changed */
+  stayTimes: { in: string; out: string; changed: boolean } | null;
 }
 
 export interface ReservationRequest {

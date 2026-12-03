@@ -3,11 +3,12 @@ import type postgres from 'postgres';
 import { db } from '@/lib/db';
 import { sendSms, hotelNotifyPhones } from '@/lib/sms';
 import { cancelPayment, confirmPayment, tossEnabled, tossTestMode } from '@/lib/toss';
-import { CARD_HOLD_MINUTES, TRANSFER_DEADLINE_MINUTES } from '@/data/reserveConfig';
+import { CARD_HOLD_MINUTES, DAESIL_MIN_MINUTES, TRANSFER_DEADLINE_MINUTES } from '@/data/reserveConfig';
 import {
-  RESERVE_ROOMS, PAY_LABELS, addDays, daesilSlot, findRoom, fmtDay, fmtDuration, isDaesilTime, isPastTime,
-  isSellable, nightsBetween, normalizePhone, occupiedDates, priceOf, todayKST, validateDates, won, PHONE_RE,
-  type AvailabilityItem, type Mode, type ReservationRequest, type ReservationStatus,
+  RESERVE_ROOMS, PAY_LABELS, addDays, daesilPlan, daesilSlot, findRoom, fmtDay, fmtDuration, isDaesilTime,
+  fmtHour, isPastTime, isSellable, nightsBetween, normalizePhone, occupiedDates, priceOf, stayTimes, todayKST,
+  validateDates, won, PHONE_RE,
+  type AvailabilityItem, type DayOverride, type Mode, type Overrides, type ReservationRequest, type ReservationStatus,
 } from '@/lib/reserveCore';
 
 // 객실을 차지하는 상태 (취소·노쇼는 객실을 돌려준다). 결제 중인 건도 잠시 잡아 둔다.
@@ -46,12 +47,42 @@ export interface ReservationRow {
   pay_deadline: string;
 }
 
+interface AllotRow {
+  stay_date: string;
+  room_key: string;
+  qty: number | null;
+  closed: boolean;
+  price: number | null;
+  time_in: string | null;
+  time_out: string | null;
+  max_hours: number | null;
+}
+
+const toOverride = (r: AllotRow): DayOverride => ({
+  closed: r.closed, price: r.price, timeIn: r.time_in, timeOut: r.time_out, maxHours: r.max_hours,
+});
+
+/** 판매 캘린더에서 바꾼 값. 결과: 타입 → (날짜 → 바꾼 값) */
+async function loadOverrides(sql: Sql, mode: Mode, from: string, to: string) {
+  const rows = await sql<AllotRow[]>`
+    SELECT stay_date, room_key, qty, closed, price, time_in, time_out, max_hours FROM web_allotments
+    WHERE mode = ${mode} AND stay_date BETWEEN ${from} AND ${to}
+  `;
+  const byRoom = new Map<string, Overrides>();
+  for (const r of rows) {
+    const m = byRoom.get(r.room_key) ?? {};
+    m[r.stay_date] = toOverride(r);
+    byRoom.set(r.room_key, m);
+  }
+  return { rows, byRoom };
+}
+
 /** 날짜별·타입별 남은 객실 = 배정량 − 점유 중인 예약 수 (여러 박이면 가장 적은 날 기준) */
 async function remainingMap(sql: Sql, mode: Mode, dates: string[], roomKeys: string[]) {
   const first = dates[0];
   const last = dates[dates.length - 1];
 
-  const allotRows = await sql<{ stay_date: string; room_key: string; qty: number }[]>`
+  const allotRows = await sql<{ stay_date: string; room_key: string; qty: number | null }[]>`
     SELECT stay_date, room_key, qty FROM web_allotments
     WHERE mode = ${mode} AND stay_date BETWEEN ${first} AND ${last} AND room_key IN ${sql(roomKeys)}
   `;
@@ -79,15 +110,28 @@ async function remainingMap(sql: Sql, mode: Mode, dates: string[], roomKeys: str
 export async function getAvailability(mode: Mode, checkIn: string, checkOut: string): Promise<AvailabilityItem[]> {
   await expireUnpaid();
   const today = todayKST();
-  // 대실은 시각과 무관하게 그날 대실 판매 타입 전부의 잔여를 돌려준다 (시각 필터는 화면에서)
-  const rooms = RESERVE_ROOMS.filter((r) => isSellable(r, mode, checkIn, checkOut, today));
+  const dates = occupiedDates(mode, checkIn, checkOut);
+  const { byRoom } = await loadOverrides(db(), mode, dates[0], dates[dates.length - 1]);
+  const ovsOf = (key: string) => byRoom.get(key) ?? {};
+  // 대실은 시각과 무관하게 그날 대실 판매 타입 전부의 잔여를 돌려준다 (시각 필터는 화면에서, 서버가 준 plan 으로)
+  const rooms = RESERVE_ROOMS.filter((r) => isSellable(r, mode, checkIn, checkOut, today, null, ovsOf(r.key)));
   if (rooms.length === 0) return [];
-  const remaining = await remainingMap(db(), mode, occupiedDates(mode, checkIn, checkOut), rooms.map((r) => r.key));
-  return rooms.map((r) => ({
-    key: r.key,
-    remaining: remaining.get(r.key) ?? 0,
-    price: priceOf(r, mode, checkIn, checkOut),
-  }));
+  const remaining = await remainingMap(db(), mode, dates, rooms.map((r) => r.key));
+  return rooms.map((r) => {
+    const ov = ovsOf(r.key)[checkIn];
+    // 입실 시각은 첫 박, 퇴실 시각은 마지막 박 기준
+    const lastOv = ovsOf(r.key)[addDays(checkOut, -1)];
+    const times = mode === 'stay'
+      ? { in: stayTimes(r, checkIn, ov).in, out: stayTimes(r, addDays(checkOut, -1), lastOv).out }
+      : null;
+    return {
+      key: r.key,
+      remaining: remaining.get(r.key) ?? 0,
+      price: priceOf(r, mode, checkIn, checkOut, ovsOf(r.key)),
+      daesil: mode === 'daesil' ? daesilPlan(r, checkIn, ov) : null,
+      stayTimes: times && { ...times, changed: !!(ov?.timeIn || lastOv?.timeOut) },
+    };
+  });
 }
 
 export class ReserveError extends Error {
@@ -123,7 +167,9 @@ export async function createReservation(input: Partial<ReservationRequest>, ip: 
     if (!isDaesilTime(input.daesilTime)) throw new ReserveError('대실 입실 시간을 선택해 주세요');
     if (isPastTime(checkIn, input.daesilTime, today)) throw new ReserveError('이미 지난 입실 시간입니다. 다른 시간을 선택해 주세요');
   }
-  if (!isSellable(room, mode, checkIn, checkOut, today, input.daesilTime)) {
+  const dates = occupiedDates(mode, checkIn, checkOut);
+  const ovs = (await loadOverrides(db(), mode, dates[0], dates[dates.length - 1])).byRoom.get(room.key) ?? {};
+  if (!isSellable(room, mode, checkIn, checkOut, today, input.daesilTime, ovs)) {
     throw new ReserveError('선택하신 날짜·시간에는 판매하지 않는 객실입니다');
   }
   if (!guestName) throw new ReserveError('예약자 이름을 입력해 주세요');
@@ -133,9 +179,9 @@ export async function createReservation(input: Partial<ReservationRequest>, ip: 
   if (!input.agree) throw new ReserveError('필수 약관에 동의해 주세요');
 
   const phone = normalizePhone(phoneRaw);
-  const amount = priceOf(room, mode, checkIn, checkOut);
+  const amount = priceOf(room, mode, checkIn, checkOut, ovs);
   const daesilTime = mode === 'daesil' ? (input.daesilTime as string) : null;
-  const slot = daesilTime ? daesilSlot(room, checkIn, daesilTime) : null;
+  const slot = daesilTime ? daesilSlot(room, checkIn, daesilTime, ovs[checkIn]) : null;
   const daesilHours = slot ? slot.plan.hours : null;
   const daesilEnd = slot ? slot.end : null;
 
@@ -143,6 +189,14 @@ export async function createReservation(input: Partial<ReservationRequest>, ip: 
   const row = await db().begin(async (tx) => {
     // 같은 타입 예약끼리는 한 줄로 세워서 마지막 1실을 두 명이 동시에 잡지 못하게 한다.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`${mode}:${room.key}`}))`;
+    // 판매 캘린더 저장과 같은 잠금 안에서 마감·요금을 다시 확인한다
+    const fresh = (await loadOverrides(tx, mode, dates[0], dates[dates.length - 1])).byRoom.get(room.key) ?? {};
+    if (!isSellable(room, mode, checkIn, checkOut, today, input.daesilTime, fresh)) {
+      throw new ReserveError('방금 판매가 마감되었습니다. 다른 객실이나 날짜를 선택해 주세요', 409);
+    }
+    if (priceOf(room, mode, checkIn, checkOut, fresh) !== amount) {
+      throw new ReserveError('요금이 방금 변경되었습니다. 객실 목록에서 다시 확인해 주세요', 409);
+    }
     const remaining = await remainingMap(tx, mode, occupiedDates(mode, checkIn, checkOut), [room.key]);
     if ((remaining.get(room.key) ?? 0) < 1) {
       throw new ReserveError('방금 예약이 마감되었습니다. 다른 객실이나 날짜를 선택해 주세요', 409);
@@ -287,60 +341,163 @@ export async function updateReservation(id: number, next: { status?: Reservation
   return after;
 }
 
-export interface AllotmentCell {
+// ─────────────────────────────────────────────────────────────
+// 판매 캘린더 (야놀자 파트너센터식) — 날짜 × 타입별 상태·재고·요금·시간
+//
+// • 바꾼 값만 web_allotments 에 저장하고, 비어 있으면 기본값을 쓴다.
+// • 재고는 "남은 판매 수"로 보이고 받는다. 저장은 배정량(= 재고 + 예약 수)으로 해서
+//   이후 예약이 들어오면 재고가 저절로 줄어든다.
+// ─────────────────────────────────────────────────────────────
+
+export interface CalendarCell {
   date: string;
   roomKey: string;
-  qty: number;      // 배정량
-  isDefault: boolean;
-  used: number;     // 점유 예약 수
+  closed: boolean;
+  qty: number;          // 배정량 (총 판매 수)
+  used: number;         // 점유 중인 예약 수
+  stock: number;        // 남은 판매 수
+  price: number;
+  timeIn: string;       // 숙박 입실 / 대실 입실 가능 시작
+  timeOut: string;      // 숙박 퇴실 / 대실 퇴실 마감
+  maxHours: number | null;
+  changed: { qty: boolean; price: boolean; time: boolean };
 }
 
-export async function getAllotments(mode: Mode, from: string, days: number): Promise<AllotmentCell[]> {
-  await expireUnpaid();
-  const sql = db();
-  const to = addDays(from, days - 1);
-  const keys = RESERVE_ROOMS.filter((r) => (mode === 'daesil' ? !!r.daesil : true)).map((r) => r.key);
-  const allotRows = await sql<{ stay_date: string; room_key: string; qty: number }[]>`
-    SELECT stay_date, room_key, qty FROM web_allotments
-    WHERE mode = ${mode} AND stay_date BETWEEN ${from} AND ${to}
-  `;
-  const usedRows = await sql<{ day: string; room_key: string; n: number }[]>`
+export interface CalendarChanges {
+  closed?: boolean;
+  stock?: number;
+  price?: number | null;      // null = 기본 요금으로
+  timeIn?: string | null;     // null = 기본 시간으로
+  timeOut?: string | null;
+  maxHours?: number | null;
+  reset?: boolean;            // 그 칸을 모두 기본값으로
+}
+
+export const calendarRooms = (mode: Mode) => RESERVE_ROOMS.filter((r) => (mode === 'daesil' ? !!r.daesil : true));
+
+async function usedMap(sql: Sql, mode: Mode, from: string, to: string) {
+  const rows = await sql<{ day: string; room_key: string; n: number }[]>`
     SELECT d::date::text AS day, r.room_key, count(*)::int AS n
     FROM generate_series(${from}::date, ${to}::date, interval '1 day') AS d
     JOIN web_reservations r ON r.check_in <= d::date AND d::date < r.check_out
     WHERE r.mode = ${mode} AND r.status IN ${sql(HOLDING)}
     GROUP BY 1, 2
   `;
-  const allot = new Map(allotRows.map((r) => [`${r.stay_date}|${r.room_key}`, r.qty]));
-  const used = new Map(usedRows.map((r) => [`${r.day}|${r.room_key}`, r.n]));
+  return new Map(rows.map((r) => [`${r.day}|${r.room_key}`, r.n]));
+}
 
-  const cells: AllotmentCell[] = [];
-  for (let i = 0; i < days; i++) {
-    const date = addDays(from, i);
-    for (const key of keys) {
-      const v = allot.get(`${date}|${key}`);
+export async function getSalesCalendar(mode: Mode, from: string, to: string): Promise<CalendarCell[]> {
+  await expireUnpaid();
+  const sql = db();
+  const [{ rows }, used] = await Promise.all([loadOverrides(sql, mode, from, to), usedMap(sql, mode, from, to)]);
+  const byCell = new Map(rows.map((r) => [`${r.stay_date}|${r.room_key}`, r]));
+
+  const cells: CalendarCell[] = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    for (const room of calendarRooms(mode)) {
+      const row = byCell.get(`${date}|${room.key}`);
+      const ov = row ? toOverride(row) : undefined;
+      const qty = row?.qty ?? room.allotment;
+      const n = used.get(`${date}|${room.key}`) ?? 0;
+      const plan = mode === 'daesil' ? daesilPlan(room, date, ov)! : null;
+      const times = plan ? { in: fmtHour(plan.open), out: fmtHour(plan.close) } : stayTimes(room, date, ov);
       cells.push({
         date,
-        roomKey: key,
-        qty: v ?? findRoom(key)!.allotment,
-        isDefault: v === undefined,
-        used: used.get(`${date}|${key}`) ?? 0,
+        roomKey: room.key,
+        closed: !!row?.closed,
+        qty,
+        used: n,
+        stock: Math.max(0, qty - n),
+        price: priceOf(room, mode, date, addDays(date, 1), ov ? { [date]: ov } : {}),
+        timeIn: times.in,
+        timeOut: times.out,
+        maxHours: plan?.hours ?? null,
+        changed: {
+          qty: row?.qty != null,
+          price: row?.price != null,
+          time: !!(row?.time_in || row?.time_out || row?.max_hours != null),
+        },
       });
     }
   }
   return cells;
 }
 
-export async function saveAllotments(mode: Mode, items: { date: string; roomKey: string; qty: number }[]) {
-  const sql = db();
-  await sql.begin(async (tx) => {
-    for (const it of items) {
-      await tx`
-        INSERT INTO web_allotments (stay_date, room_key, mode, qty)
-        VALUES (${it.date}, ${it.roomKey}, ${mode}, ${it.qty})
-        ON CONFLICT (stay_date, room_key, mode) DO UPDATE SET qty = EXCLUDED.qty, updated_at = now()
-      `;
+export interface CalendarEdit {
+  roomKeys: string[];
+  changes: CalendarChanges;
+}
+
+/**
+ * 고른 날짜에 타입별 변경을 한 트랜잭션으로 적용한다 (하나라도 실패하면 아무것도 안 바뀜).
+ * 넘긴 항목만 바뀐다 (undefined = 그대로, null = 기본값).
+ */
+export async function applyCalendarChanges(mode: Mode, dates: string[], edits: CalendarEdit[]) {
+  const sorted = [...dates].sort();
+  const from = sorted[0];
+  const to = sorted[sorted.length - 1];
+  const allKeys = [...new Set(edits.flatMap((e) => e.roomKeys))].sort();
+  // 기한 지난 결제 대기를 먼저 정리해야 재고(= 배정량 − 예약 수)가 정확하다
+  await expireUnpaid();
+  await db().begin(async (tx) => {
+    // 예약 생성과 같은 잠금 → 재고 계산 중에 예약이 끼어들지 않는다 (정렬 순서라 교착 없음)
+    for (const key of allKeys) await tx`SELECT pg_advisory_xact_lock(hashtext(${`${mode}:${key}`}))`;
+    const used = edits.some((e) => e.changes.stock !== undefined)
+      ? await usedMap(tx, mode, from, to)
+      : new Map<string, number>();
+
+    for (const { roomKeys, changes: ch } of edits) {
+      for (const date of sorted) {
+        for (const key of roomKeys) {
+          if (ch.reset) {
+            await tx`DELETE FROM web_allotments WHERE stay_date = ${date} AND room_key = ${key} AND mode = ${mode}`;
+            continue;
+          }
+          const set: Record<string, unknown> = {};
+          if (ch.closed !== undefined) set.closed = ch.closed;
+          if (ch.stock !== undefined) set.qty = ch.stock + (used.get(`${date}|${key}`) ?? 0);
+          if (ch.price !== undefined) set.price = ch.price;
+          if (ch.timeIn !== undefined) set.time_in = ch.timeIn;
+          if (ch.timeOut !== undefined) set.time_out = ch.timeOut;
+          if (ch.maxHours !== undefined) set.max_hours = ch.maxHours;
+          if (Object.keys(set).length === 0) continue;
+          const row = { stay_date: date, room_key: key, mode, ...set };
+          await tx`
+            INSERT INTO web_allotments ${tx(row)}
+            ON CONFLICT (stay_date, room_key, mode) DO UPDATE SET ${tx(set)}, updated_at = now()
+          `;
+        }
+      }
     }
+
+    // 대실: 바꾼 뒤 입실 가능 시작 ~ 퇴실 마감이 최소 이용 시간도 안 되면 저장하지 않는다
+    // (그대로 두면 캘린더엔 '판매'인데 손님 화면에선 아무 시각에도 안 보인다)
+    if (mode === 'daesil') {
+      const { byRoom } = await loadOverrides(tx, mode, from, to);
+      for (const key of allKeys) {
+        const room = findRoom(key)!;
+        for (const date of sorted) {
+          const p = daesilPlan(room, date, byRoom.get(key)?.[date]);
+          if (p && (p.close > 24 || (p.close - p.open) * 60 < DAESIL_MIN_MINUTES)) {
+            throw new ReserveError(
+              `${room.name} ${fmtDay(date)}: 대실 입실 가능 시작(${fmtHour(p.open)})과 퇴실 마감(${fmtHour(p.close)}) 사이가 ${DAESIL_MIN_MINUTES / 60}시간 이상이어야 합니다`,
+            );
+          }
+        }
+      }
+    }
+
+    // 모두 기본값으로 돌아간 칸은 지운다
+    await tx`
+      DELETE FROM web_allotments
+      WHERE mode = ${mode} AND stay_date BETWEEN ${from} AND ${to}
+        AND qty IS NULL AND closed = false AND price IS NULL
+        AND time_in IS NULL AND time_out IS NULL AND max_hours IS NULL
+    `;
+    await tx`
+      INSERT INTO web_allotment_log (mode, dates, room_keys, changes)
+      VALUES (${mode}, ${sorted}, ${allKeys}, ${tx.json(edits as unknown as postgres.JSONValue)})
+    `;
   });
 }
 

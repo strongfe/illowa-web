@@ -68,3 +68,21 @@ ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS paid_at TIMESTAMPTZ;
 ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS refunded_at TIMESTAMPTZ;
 -- 토스에 넘기는 주문번호. 예약번호(추측 가능)와 별개로 무작위 꼬리를 붙여 남이 결제를 건드리지 못하게 한다.
 ALTER TABLE web_reservations ADD COLUMN IF NOT EXISTS toss_order_id TEXT UNIQUE;
+
+-- 2026-12-03: 판매 캘린더 (야놀자 파트너센터식). 날짜·타입별로 바꾼 값만 저장하고, 비어 있으면 기본값을 쓴다.
+ALTER TABLE web_allotments ALTER COLUMN qty DROP NOT NULL;                       -- NULL = 기본 배정량
+ALTER TABLE web_allotments ADD COLUMN IF NOT EXISTS closed    BOOLEAN NOT NULL DEFAULT false; -- 마감 (재고와 별개)
+ALTER TABLE web_allotments ADD COLUMN IF NOT EXISTS price     INT;              -- NULL = 기본 요금 (1,000원 이상은 API에서 검사)
+ALTER TABLE web_allotments ADD COLUMN IF NOT EXISTS time_in   TEXT;             -- 숙박 입실 / 대실 입실 가능 시작 'HH:MM'
+ALTER TABLE web_allotments ADD COLUMN IF NOT EXISTS time_out  TEXT;             -- 숙박 퇴실 / 대실 퇴실 마감 'HH:MM'
+ALTER TABLE web_allotments ADD COLUMN IF NOT EXISTS max_hours INT;              -- 대실 최대 이용 시간
+
+-- 판매 캘린더 변경 이력
+CREATE TABLE IF NOT EXISTS web_allotment_log (
+  id          BIGSERIAL PRIMARY KEY,
+  mode        TEXT NOT NULL,
+  dates       TEXT[] NOT NULL,
+  room_keys   TEXT[] NOT NULL,
+  changes     JSONB NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
