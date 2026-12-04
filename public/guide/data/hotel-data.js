@@ -37,9 +37,13 @@ const SHARED = {
   // 예약(섹션 4): 사용자 결정(2026-12-04) — 큰 버튼은 홈페이지 직접 예약, 아래 작은 링크로 언어별 OTA 하나.
   // 직접 예약 주소는 2026-12-04 에 ko·en·zh 모두 열리는 것 확인. OTA 주소는 09_illowa-web/src/data/bookingLinks.json.
   bookingBase: 'https://www.illowa-hotel.com',
+  // 큰 예약 버튼: 한국어는 홈페이지 직접 예약, 영어·중국어는 OTA (사용자 결정 2026-12-04).
+  // 이유(홈페이지 관리 세션 확인): 직접 예약 화면이 한국어로만 나오고, 휴대폰은 국내 010 만, 해외 카드는 결제 불가.
+  // 직접 예약이 외국어·해외 카드를 지원하게 되면 'direct' 로 바꾼다.
+  primaryBooking: { ko: 'direct', en: 'ota', zh: 'ota' },
   ota: {
     ko: { name: '야놀자', href: 'https://nol.yanolja.com/stay/domestic/3013391' },
-    en: { name: 'Agoda', href: 'https://www.agoda.com/ko-kr/anyang-illowa-hotel/hotel/anyang-si-kr.html' },
+    en: { name: 'Agoda', href: 'https://www.agoda.com/anyang-illowa-hotel/hotel/anyang-si-kr.html' },   // bookingLinks.json 의 ko-kr 를 뺀 주소(브라우저 언어로 열림, 2026-12-04 확인)
     zh: { name: 'Trip.com', href: 'https://www.trip.com/hotels/anyang-1-hotel-detail-21865049/anyang-illowa-hotel/' },
   },
 };
@@ -126,6 +130,8 @@ const TEXT = {
     ctaTitle: 'Book · Contact',
     ctaHead: 'Stay with us, 5 minutes from Anyang Station Exit 1',
     book: 'Book now',
+    bookOta: 'Book on {name}',
+    directLine: 'Or book on our website (Korean page; Korean phone and card needed)',
     call: 'Call us',
     map: 'Open in maps',
     otaLine: 'You can also book on {name}',
@@ -172,6 +178,8 @@ const TEXT = {
     ctaTitle: '预订 · 咨询',
     ctaHead: '安养站1号出口步行5分钟，欢迎入住',
     book: '立即预订',
+    bookOta: '在 {name} 预订',
+    directLine: '或在官网直接预订（韩文页面，需韩国手机号和银行卡）',
     call: '电话咨询',
     map: '打开地图',
     otaLine: '也可以在 {name} 预订',
@@ -191,6 +199,9 @@ export function getHotelData(lang = 'ko') {
   const rooms = ROOMS.map((r) => ({ ...r, ...t.rooms[r.id], price: t.priceFrom.replace('{p}', won(r.priceFrom)) }));
   const info = t.info.map((c, i) => ({ ...c, icon: INFO_ICONS[i] }));
   const ota = SHARED.ota[code];
-  const links = { book: `${SHARED.bookingBase}/${code}/reserve`, call: `tel:${SHARED.phone}`, map: SHARED.mapUrl, ota: ota.href, otaLine: t.otaLine.replace('{name}', ota.name) };
+  const direct = `${SHARED.bookingBase}/${code}/reserve`;
+  const links = SHARED.primaryBooking[code] === 'ota'
+    ? { book: ota.href, bookLabel: t.bookOta.replace('{name}', ota.name), call: `tel:${SHARED.phone}`, map: SHARED.mapUrl, ota: direct, otaLine: t.directLine }
+    : { book: direct, bookLabel: t.book, call: `tel:${SHARED.phone}`, map: SHARED.mapUrl, ota: ota.href, otaLine: t.otaLine.replace('{name}', ota.name) };
   return { lang: code, ...SHARED, ...t, rooms, info, links };
 }

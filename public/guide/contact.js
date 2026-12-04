@@ -313,7 +313,7 @@ H.start();
 document.documentElement.lang = DATA.lang;
 document.getElementById('c-title').textContent = DATA.ctaTitle;
 document.getElementById('c-head').textContent = DATA.ctaHead;
-for (const [id, label, href] of [['b-book', DATA.book, DATA.links.book], ['b-call', DATA.call, DATA.links.call], ['b-map', DATA.map, DATA.links.map]]) {
+for (const [id, label, href] of [['b-book', DATA.links.bookLabel, DATA.links.book], ['b-call', DATA.call, DATA.links.call], ['b-map', DATA.map, DATA.links.map]]) {
   const a = document.getElementById(id); a.textContent = label; a.href = href; }
 { const o = document.getElementById('b-ota'); o.textContent = DATA.links.otaLine + ' →'; o.href = DATA.links.ota; }
 document.getElementById('c-phone').textContent = DATA.phone + ' · ' + DATA.address;
