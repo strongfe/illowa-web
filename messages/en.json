@@ -5,7 +5,7 @@
     "title_o": "O",
     "title_wa": "WA",
     "subtitle": "ILLOWA HOTEL",
-    "desc_short": "Gaming suites · 100-noodle bar · massage chair — real rest, 5 min from Anyang Station",
+    "desc_short": "Gaming suites · ramen self bar · massage chair — real rest, 5 min from Anyang Station",
     "btn_rooms": "View Rooms",
     "btn_rates": "Check Rates",
     "scroll": "Scroll"
@@ -80,7 +80,7 @@
     "table_friday": "Friday",
     "table_saturday": "Saturday / Pre-holiday",
     "currency": "KRW",
-    "note_inclusions": "✓ All rates include: OTT streaming · PC · high-speed Wi-Fi · free snack bar (100+ noodle varieties)",
+    "note_inclusions": "✓ All rates include: OTT streaming · PC · high-speed Wi-Fi · free brewed coffee & snacks in the lobby",
     "note_standard_occupancy": "* Rates are based on standard occupancy (2 guests). Extra charges may apply for additional guests.",
     "note_seasonal_change": "* Rates may vary during peak seasons and special dates."
   },
@@ -134,13 +134,13 @@
   "StatsBar": {
     "premium_suites": "PREMIUM SUITES",
     "gaming_rooms": "GAMING ROOMS",
-    "snack_bar": "SNACK BAR"
+    "snack_bar": "RAMEN BAR"
   },
   "ChineseSection": {
     "title": "Welcome, Guests from Around the World",
     "line1": "ILLOWA HOTEL warmly welcomes guests from every corner of the world.",
     "line2": "Our front desk supports 10 languages, and every room includes free high-speed Wi-Fi.",
-    "line3": "With a 100+ noodle snack bar and high-spec dual-PC rooms (selected types), we offer a comfortable stay in Korea.",
+    "line3": "With a ramen self bar and high-spec dual-PC rooms (selected types), we offer a comfortable stay in Korea.",
     "badge_cn_service": "10-language support",
     "badge_anyang_5min": "5-minute walk from Anyang Station",
     "badge_unionpay": "UnionPay / credit card accepted"

@@ -5,7 +5,7 @@
     "title_o": "O",
     "title_wa": "WA",
     "subtitle": "일로와 호텔",
-    "desc_short": "게이밍룸 · 라면 100종 · 안마의자 — 안양역 5분, 진짜 쉬는 밤",
+    "desc_short": "게이밍룸 · 라면 셀프바 · 안마의자 — 안양역 5분, 진짜 쉬는 밤",
     "btn_rooms": "객실 보기",
     "btn_rates": "요금 확인",
     "scroll": "스크롤"
@@ -80,7 +80,7 @@
     "table_friday": "금요일",
     "table_saturday": "토요일/공휴일 전일",
     "currency": "KRW",
-    "note_inclusions": "✓ 전 객실 공통 포함: OTT 스트리밍 · PC · 초고속 Wi-Fi · 무료 스낵바 (라면 100종)",
+    "note_inclusions": "✓ 전 객실 공통 포함: OTT 스트리밍 · PC · 초고속 Wi-Fi · 로비 원두커피·과자 무료",
     "note_standard_occupancy": "* 위 요금은 기준 인원(2인) 요금이며, 인원 추가 시 추가 요금이 발생할 수 있습니다.",
     "note_seasonal_change": "* 성수기, 특정일에는 요금이 변동될 수 있습니다."
   },
@@ -134,13 +134,13 @@
   "StatsBar": {
     "premium_suites": "프리미엄 스위트",
     "gaming_rooms": "게이밍 룸",
-    "snack_bar": "스낵바"
+    "snack_bar": "라면 셀프바"
   },
   "ChineseSection": {
     "title": "전 세계 고객 여러분을 환영합니다",
     "line1": "일로와 호텔은 전 세계 어디서 오신 고객이든 언제나 환영합니다.",
     "line2": "10개 언어 다국어 안내와 전 객실 무료 초고속 Wi-Fi를 제공합니다.",
-    "line3": "100여 종 라면 스낵바와 고사양 2PC 객실(일부 타입)로 한국 여행 중 편안한 휴식을 제공합니다.",
+    "line3": "라면 셀프바와 고사양 2PC 객실(일부 타입)로 한국 여행 중 편안한 휴식을 제공합니다.",
     "badge_cn_service": "10개 언어 다국어 지원",
     "badge_anyang_5min": "안양역 도보 5분",
     "badge_unionpay": "유니온페이/신용카드 결제"

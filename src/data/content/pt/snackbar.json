@@ -1,17 +1,17 @@
 {
-  "eyebrow": "Free Snack Bar",
-  "title": "Ramen ilimitado e café da manhã",
+  "eyebrow": "Ramen Bar & Coffee",
+  "title": "Ramen self bar e café grátis",
   "description": [
-    "No snack bar do B1, aproveite mais de 100 tipos de ramen instantâneo, disponível 24/7.",
-    "Experimente os diferenciais de F&B do ILLOWA, como sobremesa de boas-vindas no lobby e café ilimitado."
+    "No ramen self bar do B1, compre seu ramen instantâneo e prepare você mesmo, 24h por dia (pago).",
+    "No lobby, aproveite café coado na hora e snacks sem custo."
   ],
   "features": [
-    "100+ opções de ramen instantâneo, 24h",
-    "Set matinal de ramen (ovo e dumplings)",
-    "Máquina de café premium e cheesecake de boas-vindas"
+    "Ramen self bar no B1, 24h (pago)",
+    "Café coado grátis no lobby",
+    "Snacks grátis no lobby"
   ],
   "image": {
     "src": "/images/스낵바_1.webp",
-    "alt": "Snack bar ilimitado do ILLOWA HOTEL"
+    "alt": "Ramen self bar do ILLOWA HOTEL"
   }
 }

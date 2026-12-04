@@ -1,17 +1,17 @@
 {
-  "eyebrow": "Free Snack Bar",
-  "title": "Unlimited Noodles & Breakfast",
+  "eyebrow": "Ramen Bar & Coffee",
+  "title": "Ramen Self Bar & Free Coffee",
   "description": [
-    "Enjoy unlimited instant noodles from over 100 selections at our B1 snack bar, available around the clock.",
-    "Experience ILLOWA's signature F&B perks including welcome desserts in the lobby and unlimited coffee."
+    "Buy your favorite cup noodles at the B1 ramen self bar and cook them yourself, 24 hours a day (paid).",
+    "Enjoy freshly brewed coffee and snacks in the lobby, free of charge."
   ],
   "features": [
-    "100+ cup noodle options, available 24/7",
-    "Morning ramen breakfast set (egg, dumplings)",
-    "Premium coffee machine & welcome cheesecake"
+    "B1 ramen self bar, 24/7 (paid)",
+    "Free brewed coffee in the lobby",
+    "Free snacks in the lobby"
   ],
   "image": {
     "src": "/images/스낵바_1.webp",
-    "alt": "ILLOWA HOTEL unlimited snack bar"
+    "alt": "ILLOWA HOTEL ramen self bar"
   }
 }

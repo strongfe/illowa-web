@@ -36,7 +36,7 @@ const HOTEL_SCHEMA = {
   name: '일로와 호텔 (ILLOWA HOTEL)',
   alternateName: 'illOwa Hotel',
   description:
-    '안양역 1호선 도보 5분 거리의 프리미엄 부티크 호텔. 전 객실 무료 OTT(넷플릭스, 웨이브, 티빙), RTX 3060 고사양 게이밍 스위트룸 13개, 100여 종 컵라면 24시간 무제한 스낵바 완비.',
+    '안양역 1호선 도보 5분 거리의 프리미엄 부티크 호텔. 전 객실 무료 OTT(넷플릭스, 웨이브, 티빙), RTX 3060 고사양 게이밍 스위트룸 13개, B1 라면 셀프바와 로비 무료 원두커피·과자.',
   url: 'https://www.illowa-hotel.com',
   telephone: '+82-31-464-9661',
   email: 'ch8773@naver.com',
@@ -63,11 +63,11 @@ const HOTEL_SCHEMA = {
   amenityFeature: [
     { '@type': 'LocationFeatureSpecification', name: '무료 OTT (넷플릭스, 웨이브, 티빙)', value: true },
     { '@type': 'LocationFeatureSpecification', name: 'RTX 3060 게이밍 PC 2대 (듀얼모니터)', value: true },
-    { '@type': 'LocationFeatureSpecification', name: '100여 종 컵라면 24시간 무제한 스낵바', value: true },
+    { '@type': 'LocationFeatureSpecification', name: 'B1 라면 셀프바 24시간 (유료)', value: true },
     { '@type': 'LocationFeatureSpecification', name: '안마의자 (프리미어 객실)', value: true },
     { '@type': 'LocationFeatureSpecification', name: '대형 욕조 & 레인샤워', value: true },
     { '@type': 'LocationFeatureSpecification', name: '무료 초고속 와이파이', value: true },
-    { '@type': 'LocationFeatureSpecification', name: '웰컴 치즈케이크 & 원두커피', value: true },
+    { '@type': 'LocationFeatureSpecification', name: '로비 원두커피·과자 무료', value: true },
     { '@type': 'LocationFeatureSpecification', name: '세스코 위생관리 & 매일 새 침구', value: true },
     { '@type': 'LocationFeatureSpecification', name: '24시간 중국어 응대', value: true },
   ],
@@ -109,7 +109,7 @@ const FAQ_SCHEMA = {
       name: '스낵바는 무료인가요?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: '네, B1층 100여 종 컵라면을 24시간 무제한 무료로 이용할 수 있습니다. 매일 아침에는 계란, 만두 조식도 제공됩니다.',
+        text: 'B1층 라면 셀프바는 유료입니다. 컵라면을 구입해 24시간 직접 끓여 드실 수 있습니다. 로비의 원두커피와 과자는 무료입니다.',
       },
     },
     {

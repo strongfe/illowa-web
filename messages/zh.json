@@ -80,7 +80,7 @@
     "table_friday": "周五",
     "table_saturday": "周六/节假日前",
     "currency": "KRW",
-    "note_inclusions": "✓ 所有房价包含: OTT流媒体 · PC · 高速Wi-Fi · 免费零食吧（100+种泡面）",
+    "note_inclusions": "✓ 所有房价包含: OTT流媒体 · PC · 高速Wi-Fi · 大堂免费现磨咖啡与零食",
     "note_standard_occupancy": "* 以上价格为2人标准入住价格，增加人数可能会产生额外费用。",
     "note_seasonal_change": "* 旺季及特定日期价格可能变动。"
   },
@@ -134,13 +134,13 @@
   "StatsBar": {
     "premium_suites": "高级套房",
     "gaming_rooms": "电竞客房",
-    "snack_bar": "零食吧"
+    "snack_bar": "拉面吧"
   },
   "ChineseSection": {
     "title": "安养 一路来 酒店",
     "line1": "安养 一路来 酒店 随时欢迎中国游客的到来。",
     "line2": "前台提供24小时中文服务，全客房配备免费超高速 Wi-Fi。",
-    "line3": "100余种拉面试吃区、2台高配置电脑（部分房型），为您在韩国的旅途提供最舒适的休息空间。",
+    "line3": "拉面自助吧、2台高配置电脑（部分房型），为您在韩国的旅途提供最舒适的休息空间。",
     "badge_cn_service": "提供中文服务",
     "badge_anyang_5min": "距离安养站步行5分钟",
     "badge_unionpay": "中国银联/信用卡支付"

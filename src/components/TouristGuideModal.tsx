@@ -420,7 +420,7 @@ export default function TouristGuideModal() {
                             {t('일로와 호텔 귀환', 'Return to ILLOWA HOTEL')}
                           </p>
                           <p className="text-xs mt-0.5" style={{ color: '#888' }}>
-                            {t('B1 스낵바 라면 + 넷플릭스로 마무리 🍜', 'Late-night ramen at B1 snack bar + Netflix 🍜')}
+                            {t('B1 라면 셀프바 + 넷플릭스로 마무리 🍜', 'Late-night ramen at the B1 ramen bar + Netflix 🍜')}
                           </p>
                         </div>
                       </div>

@@ -80,7 +80,7 @@
     "table_friday": "Sexta-feira",
     "table_saturday": "Sábado / véspera de feriado",
     "currency": "KRW",
-    "note_inclusions": "✓ Incluído em todas as tarifas: streaming OTT · PC · Wi-Fi de alta velocidade · snack bar gratuito (100+ tipos de ramen)",
+    "note_inclusions": "✓ Incluído em todas as tarifas: streaming OTT · PC · Wi-Fi de alta velocidade · café e snacks grátis no lobby",
     "note_standard_occupancy": "* As tarifas consideram ocupação padrão de 2 hóspedes. Podem haver cobranças extras.",
     "note_seasonal_change": "* As tarifas podem variar na alta temporada e em datas especiais."
   },
@@ -134,13 +134,13 @@
   "StatsBar": {
     "premium_suites": "SUÍTES PREMIUM",
     "gaming_rooms": "QUARTOS GAMING",
-    "snack_bar": "SNACK BAR"
+    "snack_bar": "RAMEN BAR"
   },
   "ChineseSection": {
     "title": "Bem-vindos, hóspedes de todo o mundo",
     "line1": "O ILLOWA HOTEL recebe calorosamente hóspedes de qualquer parte do mundo.",
     "line2": "A recepção oferece suporte em 10 idiomas e todos os quartos incluem Wi-Fi gratuito de alta velocidade.",
-    "line3": "Com snack bar com mais de 100 tipos de ramen e quartos com 2 PCs de alta performance (alguns tipos), oferecemos uma estadia confortável.",
+    "line3": "Com ramen self bar e quartos com 2 PCs de alta performance (alguns tipos), oferecemos uma estadia confortável.",
     "badge_cn_service": "Suporte em 10 idiomas",
     "badge_anyang_5min": "5 min a pé da estação Anyang",
     "badge_unionpay": "UnionPay / cartão de crédito aceito"

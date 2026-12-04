@@ -1,6 +1,22 @@
 import { useLocale, useTranslations } from 'next-intl';
 import { contactByLocale, resolveLocalized } from '@/data/content/localeData';
 
+// 안양역 → 호텔 길 안내 페이지(public/guide, 종이 팝업 그림). 한국어·영어·중국어만 있어 나머지 언어는 영어로 연다.
+// 주소에 파일 이름(index.html)까지 넣어야 언어 미들웨어(proxy.ts)를 거치지 않고 열린다.
+const GUIDE_LANGS = ['ko', 'en', 'zh'];
+const GUIDE_LABEL: Record<string, string> = {
+    ko: '길 안내 보기',
+    en: 'Walking directions',
+    ja: '道案内を見る',
+    zh: '查看步行路线',
+    ru: 'Как дойти',
+    es: 'Cómo llegar a pie',
+    fr: 'Itinéraire à pied',
+    pt: 'Como chegar a pé',
+    id: 'Petunjuk jalan kaki',
+    hi: 'पैदल रास्ता देखें',
+};
+
 export default function Information() {
     const t = useTranslations('Information');
     const locale = useLocale();
@@ -46,6 +62,14 @@ export default function Information() {
                         <div>
                             <h4 className="text-gray text-[11px] tracking-[2px] uppercase mb-1 font-montserrat">{t('label_transport')}</h4>
                             <p className="text-white2 font-noto-kr font-light tracking-wide">{contactData.transport}</p>
+                            <a
+                                href={`/guide/index.html?lang=${GUIDE_LANGS.includes(locale) ? locale : 'en'}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-block mt-3 border border-gold/60 text-gold py-2 px-4 text-xs font-noto-kr tracking-wide hover:bg-gold hover:text-black transition-colors"
+                            >
+                                {GUIDE_LABEL[locale] ?? GUIDE_LABEL.en} →
+                            </a>
                         </div>
                         <div>
                             <h4 className="text-gray text-[11px] tracking-[2px] uppercase mb-1 font-montserrat">{t('label_contact_frontdesk')}</h4>

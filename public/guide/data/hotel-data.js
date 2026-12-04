@@ -34,7 +34,7 @@ const SHARED = {
   mapUrl: 'https://map.naver.com/p/search/%EC%9D%BC%EB%A1%9C%EC%99%80%ED%98%B8%ED%85%94',
   signEnglish: 'ILLOWA HOTEL',   // 건물 간판(실제 간판 표기)
   exitNumber: '1',
-  // 예약(섹션 4): 사용자 결정(2026-12-04) — 큰 버튼은 홈페이지 직접 예약, 아래 작은 링크로 언어별 OTA 하나.
+  // 예약(섹션 4): 언어별 큰 버튼·작은 링크는 아래 primaryBooking 을 따른다 (한국어 = 직접 예약 + 야놀자, 영어·중국어 = OTA + 직접 예약).
   // 직접 예약 주소는 2026-12-04 에 ko·en·zh 모두 열리는 것 확인. OTA 주소는 09_illowa-web/src/data/bookingLinks.json.
   bookingBase: 'https://www.illowa-hotel.com',
   // 큰 예약 버튼: 한국어는 홈페이지 직접 예약, 영어·중국어는 OTA (사용자 결정 2026-12-04).
