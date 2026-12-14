@@ -685,6 +685,8 @@ export async function confirmCardPayment(orderId: string, paymentKey: string, am
 
     const toss = await confirmPayment(paymentKey, orderId, r.amount);
     if (!toss.ok) {
+      // 원인 추적용 (예: NOT_AVAILABLE_PAYMENT_BY_MERCHANT = 결제 UI 가 계약 안 된 상점아이디에 연결됨)
+      console.error('[confirmCardPayment] 토스 승인 실패', orderId, toss.status, toss.data.code, toss.data.message);
       await tx`
         UPDATE web_reservations SET status = 'cancelled', admin_memo = ${`결제 승인 실패: ${toss.data.code ?? toss.status}`}, updated_at = now()
         WHERE id = ${r.id}
