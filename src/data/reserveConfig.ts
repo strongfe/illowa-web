@@ -49,6 +49,10 @@ const toNum = (s: string) => Number(s.replace(/,/g, ''));
 const plan = (price: number, open: number, close: number, hours: number): DaesilPlan => ({ price, open, close, hours });
 
 // 홈페이지(rooms.json)에 있는 타입을 그대로 판매한다.
+// 기본 배정량 (2026-12-14, 연말 오버부킹 방지): 일반 타입 1실씩, 당일특가·연박 0실(판매 안 함).
+//   날짜별로 더 팔려면 관리자 "판매 캘린더"에서 재고를 늘린다.
+//   원래 값(전체 객실 수): 당일특가 1 · 스탠다드 14 · 게이밍 스탠다드 8 · 디럭스 5 · 게이밍 디럭스 5 ·
+//   프리미어 5 · 프리미어 트윈 5 · 연박 각 1
 const SELLABLE: {
   key: keyof typeof roomsData;
   code: RoomType;
@@ -58,24 +62,24 @@ const SELLABLE: {
   todayOnly?: boolean;
   walkOnly?: boolean;
 }[] = [
-  { key: 'dj', code: 'T', allotment: 1, todayOnly: true, walkOnly: true,
+  { key: 'dj', code: 'T', allotment: 0, todayOnly: true, walkOnly: true,
     daesil: { weekday: plan(25000, 13, 20, 5), weekend: plan(30000, 13, 20, 4) } },
-  { key: 'std', code: 'S', allotment: 14,
+  { key: 'std', code: 'S', allotment: 1,
     daesil: { weekday: plan(30000, 13, 21, 6), weekend: plan(35000, 13, 21, 5) } },
-  { key: 'gstd', code: 'GS', allotment: 8,
+  { key: 'gstd', code: 'GS', allotment: 1,
     daesil: { weekday: plan(30000, 13, 21, 6), weekend: plan(35000, 13, 21, 5) } },
-  { key: 'dlx', code: 'D', allotment: 5,
+  { key: 'dlx', code: 'D', allotment: 1,
     daesil: { weekday: plan(35000, 13, 21, 7), weekend: plan(40000, 13, 21, 6) } }, // 토요일은 14시부터 (아래 SAT_OPEN)
-  { key: 'gdlx', code: 'GD', allotment: 5,
+  { key: 'gdlx', code: 'GD', allotment: 1,
     daesil: { weekday: plan(35000, 13, 21, 7), weekend: plan(40000, 13, 21, 6) } },
-  { key: 'pm', code: 'P', allotment: 5,
+  { key: 'pm', code: 'P', allotment: 1,
     daesil: { weekday: plan(40000, 13, 21, 6), weekend: plan(45000, 13, 21, 7) } },
-  { key: 'pmt', code: 'PT', allotment: 5,
+  { key: 'pmt', code: 'PT', allotment: 1,
     daesil: { weekday: plan(45000, 14, 21, 6), weekend: plan(50000, 13, 21, 7) } },
-  { key: 'lstd', code: 'S', daesil: null, allotment: 1, minNights: 2 },
-  { key: 'ldlx', code: 'D', daesil: null, allotment: 1, minNights: 2 },
-  { key: 'lpm', code: 'P', daesil: null, allotment: 1, minNights: 2 },
-  { key: 'lpmt', code: 'PT', daesil: null, allotment: 1, minNights: 2 },
+  { key: 'lstd', code: 'S', daesil: null, allotment: 0, minNights: 2 },
+  { key: 'ldlx', code: 'D', daesil: null, allotment: 0, minNights: 2 },
+  { key: 'lpm', code: 'P', daesil: null, allotment: 0, minNights: 2 },
+  { key: 'lpmt', code: 'PT', daesil: null, allotment: 0, minNights: 2 },
 ];
 
 /** 토요일만 입실 시작 시각이 다른 타입 (야놀자 기준: 디럭스 토 14시~) */

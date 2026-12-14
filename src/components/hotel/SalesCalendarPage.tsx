@@ -196,6 +196,7 @@ export default function SalesCalendarPage() {
 
       <p className="mb-2 text-xs text-gray-500">
         재고 = 남은 판매 수 · <span className="text-blue-600">파란색</span> = 기본값에서 바꾼 값 ·
+        미판매 = 재고 0으로 손님 화면에 안 보임 (재고를 넣으면 판매) ·
         야놀자·여기어때 재고는 각 채널에서 따로 마감해 주세요.
       </p>
       {error && <p className="mb-2 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
@@ -330,8 +331,12 @@ function DayCell({
           {rooms.map((r) => {
             const c = byKey.get(cellKey(date, r.key));
             if (!c) return null;
-            const state = c.closed ? 'closed' : c.stock === 0 ? 'soldout' : 'open';
-            const badge = { open: ['판매', 'bg-green-600'], closed: ['마감', 'bg-gray-500'], soldout: ['매진', 'bg-red-500'] }[state];
+            // 미판매 = 배정량 0 (손님 화면에 아예 안 보임) / 매진 = 배정량만큼 다 팔림
+            const state = c.closed ? 'closed' : c.qty === 0 ? 'off' : c.stock === 0 ? 'soldout' : 'open';
+            const badge = {
+              open: ['판매', 'bg-green-600'], closed: ['마감', 'bg-gray-500'],
+              soldout: ['매진', 'bg-red-500'], off: ['미판매', 'bg-gray-400'],
+            }[state];
             const resLink = `/admin/hotel/web-reserve?date=${date}&room=${r.key}&mode=${mode}`;
             if (compact) {
               return (

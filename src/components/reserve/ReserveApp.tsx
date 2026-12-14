@@ -113,7 +113,8 @@ export default function ReserveApp() {
           if (!it) return false; // 서버가 뺀 타입 (판매 캘린더에서 마감 등)
           return mode === 'stay' || (!!it.daesil && !!slotOf(it.daesil, daesilTime));
         }
-        return isSellable(r, mode, checkIn, checkOut, today, mode === 'daesil' ? daesilTime : null);
+        // 불러오는 중: 기본 배정량 0(판매 안 하는 타입)은 미리 빼 둔다
+        return r.allotment > 0 && isSellable(r, mode, checkIn, checkOut, today, mode === 'daesil' ? daesilTime : null);
       });
 
   const summary: Summary = {

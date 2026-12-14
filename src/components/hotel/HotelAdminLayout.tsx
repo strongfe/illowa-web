@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import NewReservationAlert from '@/components/hotel/NewReservationAlert';
 
 // Main nav — always visible
 const MAIN_NAV = [
@@ -161,6 +162,8 @@ export default function HotelAdminLayout({ children }: { children: React.ReactNo
       }`}>
         {children}
       </main>
+      {/* 홈페이지 새 예약 팝업 (모든 관리자 화면) */}
+      <NewReservationAlert />
     </div>
   );
 }

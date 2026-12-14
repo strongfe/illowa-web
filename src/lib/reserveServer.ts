@@ -116,10 +116,15 @@ export async function getAvailability(mode: Mode, checkIn: string, checkOut: str
   await expireUnpaid();
   const today = todayKST();
   const dates = occupiedDates(mode, checkIn, checkOut);
-  const { byRoom } = await loadOverrides(db(), mode, dates[0], dates[dates.length - 1]);
+  const { rows, byRoom } = await loadOverrides(db(), mode, dates[0], dates[dates.length - 1]);
   const ovsOf = (key: string) => byRoom.get(key) ?? {};
+  // 배정량이 0인 날이 끼면 "판매하지 않는 타입"이라 목록에서 아예 뺀다 (매진 표시와 구별).
+  // 기본 배정량 0(당일특가·연박)도 판매 캘린더에서 그날 재고를 넣으면 보인다.
+  const qty = new Map(rows.map((r) => [`${r.stay_date}|${r.room_key}`, r.qty]));
+  const offered = (r: (typeof RESERVE_ROOMS)[number]) =>
+    dates.every((d) => (qty.get(`${d}|${r.key}`) ?? r.allotment) > 0);
   // 대실은 시각과 무관하게 그날 대실 판매 타입 전부의 잔여를 돌려준다 (시각 필터는 화면에서, 서버가 준 plan 으로)
-  const rooms = RESERVE_ROOMS.filter((r) => isSellable(r, mode, checkIn, checkOut, today, null, ovsOf(r.key)));
+  const rooms = RESERVE_ROOMS.filter((r) => offered(r) && isSellable(r, mode, checkIn, checkOut, today, null, ovsOf(r.key)));
   if (rooms.length === 0) return [];
   const remaining = await remainingMap(db(), mode, dates, rooms.map((r) => r.key));
   return rooms.map((r) => {
@@ -328,6 +333,25 @@ export async function searchReservations(p: ReservationSearch) {
       ${keyword}
     ORDER BY check_in DESC, created_at DESC
     LIMIT 3000
+  `;
+}
+
+/**
+ * 새 예약 알림용: 최근 48시간 안에 들어온 "살아 있는" 예약 (입금 대기·확정).
+ * 결제 중(awaiting_payment)은 결제가 끝나 확정될 때 잡히고, 취소·테스트 결제는 빠진다.
+ * 관리자 화면이 본 예약 id 를 기억해 두고, 처음 보는 id 만 팝업한다.
+ */
+export async function recentReservations() {
+  await expireUnpaid();
+  return db()<SearchRow[]>`
+    SELECT *,
+      to_char((created_at + make_interval(mins => ${TRANSFER_DEADLINE_MINUTES})) AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS pay_deadline,
+      to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') AS created_kst,
+      NULL AS checked_in_kst
+    FROM web_reservations
+    WHERE status IN ('pending', 'confirmed') AND created_at > now() - interval '48 hours'
+    ORDER BY created_at DESC
+    LIMIT 50
   `;
 }
 
