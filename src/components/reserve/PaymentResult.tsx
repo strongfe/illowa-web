@@ -117,9 +117,12 @@ export function PaymentComplete() {
         </div>
       </section>
       <p className="mx-4 mt-4 rounded-lg bg-neutral-100 p-3 text-[13px] text-neutral-600">
-        취소는 호텔({HOTEL_TEL})로 전화 주세요. 취소·환불 규정에 따라 처리해 드립니다.
+        취소는 &lsquo;예약 확인·취소&rsquo;에서 예약번호와 휴대폰 번호로 직접 하실 수 있습니다 (취소·환불 규정 적용). 문의 {HOTEL_TEL}
       </p>
-      <div className="p-4">
+      <div className="space-y-2 p-4">
+        <Link href={`/reserve/check?code=${encodeURIComponent(d.code)}`} className="block w-full rounded-lg border border-neutral-300 py-3.5 text-center text-[15px] font-semibold">
+          예약 확인 · 취소
+        </Link>
         <Link href="/" className="block w-full rounded-lg bg-[#111] py-3.5 text-center text-[15px] font-semibold text-white">
           홈으로
         </Link>

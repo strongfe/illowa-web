@@ -318,7 +318,13 @@ function TopBar({ title, backHref, onBack }: { title: string; backHref?: string;
         <Link href={backHref ?? '/'} aria-label="홈으로" className="p-2">{icon}</Link>
       )}
       <h1 className="text-[16px] font-semibold">{title}</h1>
-      <span className="ml-auto pr-3 text-[11px] tracking-[3px] text-[#C9A84C]">ILLOWA</span>
+      {onBack ? (
+        <span className="ml-auto pr-3 text-[11px] tracking-[3px] text-[#C9A84C]">ILLOWA</span>
+      ) : (
+        <Link href="/reserve/check" className="ml-auto mr-2 rounded border border-[#C9A84C]/60 px-2.5 py-1 text-[12px] text-[#E8C96A]">
+          예약 확인·취소
+        </Link>
+      )}
     </header>
   );
 }
@@ -877,7 +883,10 @@ function DoneView({
         <Clock size={16} className="mt-0.5 shrink-0" />
         <span>입금 후 확정 문자가 오지 않으면 호텔로 전화 주세요. 031-464-9661</span>
       </div>
-      <div className="p-4">
+      <div className="space-y-2 p-4">
+        <Link href={`/reserve/check?code=${encodeURIComponent(code)}`} className="block w-full rounded-lg border border-neutral-300 py-3.5 text-center text-[15px] font-semibold">
+          예약 확인 · 취소
+        </Link>
         <Link href="/" className="block w-full rounded-lg bg-[#111] py-3.5 text-center text-[15px] font-semibold text-white">
           홈으로
         </Link>

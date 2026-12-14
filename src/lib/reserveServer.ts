@@ -5,7 +5,7 @@ import { sendSms, hotelNotifyPhones } from '@/lib/sms';
 import { cancelPayment, confirmPayment, tossEnabled, tossTestMode } from '@/lib/toss';
 import { CARD_HOLD_MINUTES, DAESIL_MIN_MINUTES, TRANSFER_DEADLINE_MINUTES } from '@/data/reserveConfig';
 import {
-  RESERVE_ROOMS, PAY_LABELS, addDays, daesilPlan, daesilSlot, findRoom, fmtDay, fmtDuration, isDaesilTime,
+  RESERVE_ROOMS, PAY_LABELS, addDays, daesilPlan, daesilSlot, findRoom, fmtDay, fmtDuration, guestCancelCheck, isDaesilTime,
   fmtHour, isPastTime, isSellable, nightsBetween, normalizePhone, occupiedDates, priceOf, stayTimes, todayKST,
   validateDates, won, PHONE_RE,
   type AvailabilityItem, type DayOverride, type Mode, type Overrides, type ReservationRequest, type ReservationStatus,
@@ -14,6 +14,8 @@ import {
 // 객실을 차지하는 상태 (취소·노쇼는 객실을 돌려준다). 결제 중인 건도 잠시 잡아 둔다.
 const HOLDING: ReservationStatus[] = ['awaiting_payment', 'pending', 'confirmed'];
 const HOTEL_TEL = '031-464-9661';
+/** 손님 예약 확인·직접 취소 링크 (문자에 넣는다) */
+const checkUrl = (code: string) => `https://www.illowa-hotel.com/ko/reserve/check?code=${encodeURIComponent(code)}`;
 
 type Sql = postgres.Sql | postgres.TransactionSql;
 
@@ -243,7 +245,7 @@ export async function createReservation(input: Partial<ReservationRequest>, ip: 
   await Promise.all([
     sendSms(
       row.phone,
-      `[일로와호텔] 예약 신청이 접수되었습니다.\n예약번호 ${row.code}\n${usage}\n입금하실 금액 ${won(row.amount)}\n입금 계좌: ${bankAccount()}\n입금 기한: ${row.pay_deadline}까지 (지나면 자동 취소)\n입금자명은 예약자 이름으로 부탁드립니다.\n입금이 확인되면 확정 문자를 보내드립니다. 문의 ${HOTEL_TEL}`,
+      `[일로와호텔] 예약 신청이 접수되었습니다.\n예약번호 ${row.code}\n${usage}\n입금하실 금액 ${won(row.amount)}\n입금 계좌: ${bankAccount()}\n입금 기한: ${row.pay_deadline}까지 (지나면 자동 취소)\n입금자명은 예약자 이름으로 부탁드립니다.\n입금이 확인되면 확정 문자를 보내드립니다.\n예약 확인·취소: ${checkUrl(row.code)}\n문의 ${HOTEL_TEL}`,
       'request_guest',
       row.id,
     ),
@@ -389,6 +391,8 @@ export interface ReservationUpdate {
   checkedIn?: boolean;
   roomNo?: string;
   guestCount?: number | null;
+  /** 토스 환불 사유 (기본: 호텔 사정) */
+  cancelReason?: string;
 }
 
 export async function updateReservation(id: number, next: ReservationUpdate) {
@@ -406,7 +410,7 @@ export async function updateReservation(id: number, next: ReservationUpdate) {
   // 온라인 결제 예약을 취소하면 먼저 토스에서 전액 환불한다. 환불이 실패하면 취소하지 않는다.
   let refunded = false;
   if (isCard && next.status === 'cancelled' && before.payment_key && !before.refunded_at) {
-    const r = await cancelPayment(before.payment_key, '호텔 사정에 의한 예약 취소');
+    const r = await cancelPayment(before.payment_key, next.cancelReason ?? '호텔 사정에 의한 예약 취소');
     if (!r.ok && r.data.code !== 'ALREADY_CANCELED_PAYMENT') {
       throw new ReserveError(`환불에 실패했습니다: ${r.data.message ?? r.status}. 토스페이먼츠 상점관리자에서 확인해 주세요`, 502);
     }
@@ -442,7 +446,7 @@ export async function updateReservation(id: number, next: ReservationUpdate) {
           : '결제는 입실 시 프런트에서 해 주세요.';
       await sendSms(
         after.phone,
-        `[일로와호텔] 예약이 확정되었습니다.\n예약번호 ${after.code}\n${usage}\n금액 ${won(after.amount)}\n${payLine}\n문의 ${HOTEL_TEL}`,
+        `[일로와호텔] 예약이 확정되었습니다.\n예약번호 ${after.code}\n${usage}\n금액 ${won(after.amount)}\n${payLine}\n예약 확인·취소: ${checkUrl(after.code)}\n문의 ${HOTEL_TEL}`,
         'confirmed',
         after.id,
       );
@@ -739,7 +743,7 @@ export async function confirmCardPayment(orderId: string, paymentKey: string, am
     await Promise.all([
       sendSms(
         row.phone,
-        `[일로와호텔] 결제가 완료되어 예약이 확정되었습니다.\n예약번호 ${row.code}\n${usage}\n결제 ${won(row.amount)} (${row.payment_method ?? '온라인 결제'})\n문의 ${HOTEL_TEL}`,
+        `[일로와호텔] 결제가 완료되어 예약이 확정되었습니다.\n예약번호 ${row.code}\n${usage}\n결제 ${won(row.amount)} (${row.payment_method ?? '온라인 결제'})\n예약 확인·취소: ${checkUrl(row.code)}\n문의 ${HOTEL_TEL}`,
         'confirmed',
         row.id,
       ),
@@ -762,4 +766,79 @@ export async function abandonCardPayment(orderId: string) {
     UPDATE web_reservations SET status = 'cancelled', admin_memo = '결제 취소·실패', updated_at = now()
     WHERE toss_order_id = ${orderId} AND pay_method = 'card' AND status = 'awaiting_payment'
   `;
+}
+
+// ─────────────────────────────────────────────────────────────
+// 손님 예약 확인·직접 취소 — 예약번호 + 휴대폰 번호가 모두 맞아야 한다
+// ─────────────────────────────────────────────────────────────
+
+async function findGuestReservation(code: string, phone: string) {
+  const digits = normalizePhone(phone);
+  const [r] = await db()<SearchRow[]>`
+    SELECT *,
+      to_char((created_at + make_interval(mins => ${TRANSFER_DEADLINE_MINUTES})) AT TIME ZONE 'Asia/Seoul', 'MM/DD HH24:MI') AS pay_deadline,
+      to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') AS created_kst,
+      NULL AS checked_in_kst
+    FROM web_reservations WHERE code = ${code.trim().toUpperCase()} AND phone = ${digits}
+  `;
+  if (!r) throw new ReserveError('예약번호와 휴대폰 번호가 맞는 예약이 없습니다', 404);
+  return r;
+}
+
+const cancelTarget = (r: SearchRow) => ({ ...r, checked_in: !!r.checked_in_at });
+
+/** 손님에게 보여 줄 예약 요약 + 직접 취소 가능 여부 */
+export async function lookupGuestReservation(code: string, phone: string) {
+  await expireUnpaid();
+  const r = await findGuestReservation(code, phone);
+  const check = guestCancelCheck(cancelTarget(r));
+  return {
+    code: r.code,
+    status: r.status,
+    roomName: r.room_name,
+    usage: usageText(r),
+    amount: r.amount,
+    payMethod: r.pay_method,
+    paymentMethod: r.payment_method,
+    paid: r.pay_method === 'card' ? !!r.paid_at && !r.refunded_at : r.status === 'confirmed',
+    refunded: !!r.refunded_at,
+    payDeadline: r.status === 'pending' && r.pay_method === 'transfer' ? r.pay_deadline : null,
+    canCancel: check.ok,
+    cancelNote: check.reason,
+  };
+}
+
+/** 손님 직접 취소: 규정상 전액 환불되는 경우만. 카드는 토스 전액 환불, 입금 확인된 무통장은 호텔이 계좌 환불 */
+export async function guestCancelReservation(code: string, phone: string) {
+  await expireUnpaid();
+  const r = await findGuestReservation(code, phone);
+  const check = guestCancelCheck(cancelTarget(r));
+  if (!check.ok) throw new ReserveError(check.reason, 409);
+
+  const memo = r.admin_memo ? `${r.admin_memo} / 손님 직접 취소` : '손님 직접 취소';
+  await updateReservation(r.id, { status: 'cancelled', adminMemo: memo, cancelReason: '고객 요청 취소' });
+
+  const usage = usageText(r);
+  const bankRefund = r.pay_method === 'transfer' && r.status === 'confirmed'; // 입금 확인된 무통장
+  if (bankRefund) {
+    await sendSms(
+      r.phone,
+      `[일로와호텔] 입금하신 ${won(r.amount)}은 호텔에서 확인 후 환불해 드립니다. 환불받으실 계좌를 문자나 전화(${HOTEL_TEL})로 알려 주세요.\n예약번호 ${r.code}`,
+      'cancelled',
+      r.id,
+    );
+  }
+  await Promise.all(
+    hotelNotifyPhones().map((p) =>
+      sendSms(
+        p,
+        `[홈페이지 예약취소-손님] ${r.guest_name} ${formatPhoneForText(r.phone)}\n${usage}\n${won(r.amount)} ${PAY_LABELS[r.pay_method]}\n${
+          r.pay_method === 'card' ? '카드 전액 환불 완료' : bankRefund ? '무통장 입금분 계좌 환불 필요' : '입금 전 취소'
+        }\n다른 채널 재고를 다시 열어 주세요.`,
+        'request_hotel',
+        r.id,
+      ),
+    ),
+  );
+  return { code: r.code, refunded: r.pay_method === 'card' && !!r.paid_at, bankRefund };
 }

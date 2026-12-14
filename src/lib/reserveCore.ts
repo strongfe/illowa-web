@@ -236,3 +236,44 @@ export interface ReservationRequest {
   /** 봇 차단용 빈 칸 (사람은 비워 둔다) */
   website?: string;
 }
+
+// ── 손님 직접 취소 ──
+// 환불 규정(refundPolicy.ts)이 "전액 환불 / 취소 불가" 두 가지뿐이라, 전액 환불되는 경우에만 직접 취소를 연다.
+//  ① 입실 전날까지  ② 입실 시간 전이고 예약 후 60분 이내  ③ 입실 시간 뒤에 예약했으면 예약 후 15분 이내
+//  입실 처리된 예약, 입실 시간이 지난 예약(③ 제외)은 불가 → 호텔로 연락
+export interface GuestCancelTarget {
+  status: ReservationStatus;
+  mode: Mode;
+  check_in: string;
+  stay_in: string | null;
+  daesil_time: string | null;
+  room_key: string;
+  /** 예약일시 (한국 시간 'YYYY-MM-DD HH:MM:SS') */
+  created_kst: string;
+  checked_in: boolean;
+}
+
+/** 'YYYY-MM-DD HH:MM[:SS]' (한국 시간) → 시각(ms) */
+const kstMs = (s: string) => Date.parse(`${s.replace(' ', 'T').slice(0, 19)}${s.length <= 16 ? ':00' : ''}+09:00`);
+
+export function guestCancelCheck(r: GuestCancelTarget, nowMs = Date.now()): { ok: boolean; reason: string } {
+  if (r.status === 'cancelled') return { ok: false, reason: '이미 취소된 예약입니다.' };
+  if (r.status === 'no_show') return { ok: false, reason: '노쇼 처리된 예약은 취소할 수 없습니다.' };
+  if (r.status === 'awaiting_payment') return { ok: false, reason: '결제가 진행 중인 예약입니다. 잠시 후 다시 확인해 주세요.' };
+  if (r.checked_in) return { ok: false, reason: '이미 입실하신 예약은 취소할 수 없습니다.' };
+
+  const room = findRoom(r.room_key);
+  const time = r.mode === 'daesil' ? r.daesil_time ?? '00:00' : r.stay_in ?? (room ? stayTimes(room, r.check_in).in : '15:00');
+  const checkInMs = kstMs(`${r.check_in} ${time}`);
+  const createdMs = kstMs(r.created_kst);
+  const sinceBooking = (nowMs - createdMs) / 60_000;
+  const todayKst = new Date(nowMs + 9 * 3600_000).toISOString().slice(0, 10);
+
+  if (nowMs >= checkInMs) {
+    if (createdMs >= checkInMs && sinceBooking <= 15) return { ok: true, reason: '입실 시간 이후 예약 · 예약 후 15분 이내' };
+    return { ok: false, reason: '입실 시간이 지나 취소할 수 없습니다. 문제가 있으면 호텔로 연락해 주세요.' };
+  }
+  if (todayKst < r.check_in) return { ok: true, reason: '입실 전날까지 취소 · 전액 환불' };
+  if (sinceBooking <= 60) return { ok: true, reason: '예약 후 60분 이내 취소 · 전액 환불' };
+  return { ok: false, reason: '입실 당일에는 직접 취소할 수 없습니다 (예약 후 60분 이내 제외). 호텔로 연락해 주세요.' };
+}
