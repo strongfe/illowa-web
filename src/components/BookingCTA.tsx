@@ -81,7 +81,7 @@ export default function BookingCTA() {
     ];
 
     return (
-        <section className="py-24 px-5 bg-dark relative overflow-hidden border-t border-[#222]">
+        <section id="booking" className="py-24 px-5 bg-dark relative overflow-hidden border-t border-[#222]">
             {/* Background Gradients */}
             <div
                 className="absolute inset-0"

@@ -1,8 +1,13 @@
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { Link as IntlLink } from '@/i18n/routing';
+
+const PRIMARY =
+    'w-full md:w-auto max-md:max-w-[320px] bg-gold text-black border-none py-3.5 px-[22px] md:py-4 md:px-12 text-[11px] tracking-[2px] md:tracking-[4px] uppercase font-montserrat font-medium hover:bg-gold-light hover:-translate-y-0.5 transition-all inline-block';
 
 export default function Hero() {
     const t = useTranslations('Hero');
+    const locale = useLocale();
 
     return (
         <section className="relative flex items-center justify-center min-h-[100svh] overflow-hidden pt-[120px] pb-20 px-5 md:p-0">
@@ -42,17 +47,22 @@ export default function Hero() {
                 </p>
 
                 <div className="flex flex-wrap justify-center gap-3 md:gap-5">
+                    {/* 예약하기: 한국어는 홈페이지 직접 예약 화면, 다른 언어는 예약 섹션(OTA 포함)으로.
+                        직접 예약 화면이 한국어 전용이고 국내 휴대폰·카드만 받기 때문 */}
+                    {locale === 'ko' ? (
+                        <IntlLink href="/reserve" className={PRIMARY} data-track="click_hero_reserve">
+                            {t('btn_reserve')}
+                        </IntlLink>
+                    ) : (
+                        <Link href="#booking" className={PRIMARY} data-track="click_hero_reserve">
+                            {t('btn_reserve')}
+                        </Link>
+                    )}
                     <Link
                         href="#rooms"
-                        className="w-full md:w-auto max-md:max-w-[320px] bg-gold text-black border-none py-3.5 px-[22px] md:py-4 md:px-12 text-[11px] tracking-[2px] md:tracking-[4px] uppercase font-montserrat font-medium hover:bg-gold-light hover:-translate-y-0.5 transition-all inline-block"
-                    >
-                        {t('btn_rooms')}
-                    </Link>
-                    <Link
-                        href="#rates"
                         className="w-full md:w-auto max-md:max-w-[320px] bg-transparent text-white border border-[#F5F2EC]/30 py-3.5 px-[22px] md:py-4 md:px-12 text-[11px] tracking-[2px] md:tracking-[4px] uppercase font-montserrat font-light hover:border-gold hover:text-gold transition-all inline-block"
                     >
-                        {t('btn_rates')}
+                        {t('btn_rooms')}
                     </Link>
                 </div>
             </div>
