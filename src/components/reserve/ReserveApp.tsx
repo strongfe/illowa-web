@@ -41,7 +41,7 @@ const fromKey = (k: string) => {
 const LIVE = process.env.NEXT_PUBLIC_RESERVE_LIVE === 'true';
 
 const PAY_OPTIONS = [
-  ['card', '온라인 결제', '카드 · 카카오페이 · 네이버페이 · 토스페이 등. 결제하면 바로 예약이 확정됩니다'],
+  ['card', '온라인 결제', '카드 · 카카오페이 · 네이버페이. 결제하면 바로 예약이 확정됩니다'],
   ['transfer', '무통장 입금', '신청하시면 입금 계좌를 바로 안내드립니다. 2시간 안에 입금해 주시면 확인 후 예약이 확정됩니다'],
 ] as const;
 
@@ -621,7 +621,9 @@ function FormView({
   );
   const [widgets, setWidgets] = useState<TossPaymentsWidgets | null>(null);
   const locale = useLocale();
-  const [agree, setAgree] = useState({ policy: false, privacy: false });
+  // 취소·환불 규정은 기본 체크(손님이 해제 가능). 개인정보는 예약 이행에 필요한 범위라
+  // 동의 대신 고지만 한다 (개인정보 보호법 제15조 제1항 제4호, 2023 개정) — 아래 안내 문구.
+  const [agreePolicy, setAgreePolicy] = useState(true);
   const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
   const [serverError, setServerError] = useState('');
@@ -632,7 +634,7 @@ function FormView({
     name: !name.trim() ? '예약자 이름을 입력하세요' : '',
     phone: !phoneOk ? '휴대폰 번호를 정확히 입력하세요 (예: 010-1234-5678)' : '',
     carNo: visit === 'car' && !carNo.trim() ? '차량번호를 입력하세요' : '',
-    agree: !(agree.policy && agree.privacy) ? '필수 약관에 동의해 주세요' : '',
+    agree: !agreePolicy ? '취소 · 환불 규정에 동의해 주세요' : '',
   };
   const valid = !Object.values(errors).some(Boolean);
 
@@ -659,7 +661,7 @@ function FormView({
       carNo: carNo.trim(),
       request: request.trim(),
       payMethod: pay,
-      agree: agree.policy && agree.privacy,
+      agree: agreePolicy,
       website,
     });
     if (result.error) {
@@ -789,28 +791,16 @@ function FormView({
           </ul>
           <div className="mt-4 space-y-2 border-t border-neutral-100 pt-3 text-[14px]">
             <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-[#C9A84C]"
-                checked={agree.policy && agree.privacy}
-                onChange={(e) => setAgree({ policy: e.target.checked, privacy: e.target.checked })}
-              />
-              <span className="font-semibold">전체 동의</span>
-            </label>
-            <label className="flex items-center gap-2 pl-1">
-              <input type="checkbox" className="h-4 w-4 accent-[#C9A84C]" checked={agree.policy} onChange={(e) => setAgree({ ...agree, policy: e.target.checked })} />
+              <input type="checkbox" className="h-4 w-4 accent-[#C9A84C]" checked={agreePolicy} onChange={(e) => setAgreePolicy(e.target.checked)} />
               <span>
-                [필수] 취소 · 환불 규정 동의{' '}
+                [필수] 위 취소 · 환불 규정에 동의합니다{' '}
                 <Link href="/refund" className="text-xs text-neutral-400 underline">보기</Link>
               </span>
             </label>
-            <label className="flex items-center gap-2 pl-1">
-              <input type="checkbox" className="h-4 w-4 accent-[#C9A84C]" checked={agree.privacy} onChange={(e) => setAgree({ ...agree, privacy: e.target.checked })} />
-              <span>
-                [필수] 개인정보 수집 · 이용 동의{' '}
-                <Link href="/privacy" className="text-xs text-neutral-400 underline">보기</Link>
-              </span>
-            </label>
+            <p className="text-[12px] leading-5 text-neutral-500">
+              예약 확인·안내를 위해 이름, 휴대폰 번호, 차량번호(차량 방문 시)를 수집하며, 관련 법령에 따라 5년간 보관한 뒤 파기합니다.{' '}
+              <Link href="/privacy" className="underline">개인정보처리방침</Link>
+            </p>
             {err(errors.agree)}
           </div>
           {/* 봇 차단용 — 화면에 보이지 않는 칸 */}
