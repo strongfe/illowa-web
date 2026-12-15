@@ -45,6 +45,11 @@ async function call(path: string, body: unknown, idempotencyKey?: string): Promi
 export const confirmPayment = (paymentKey: string, orderId: string, amount: number) =>
   call('/confirm', { paymentKey, orderId, amount });
 
-/** 결제 전액 취소(환불) */
+/**
+ * 결제 전액 취소(환불).
+ * 멱등키는 시도마다 새로 만든다: 토스는 같은 키의 응답(실패 포함)을 15일간 그대로 돌려주기 때문에,
+ * 고정 키를 쓰면 한 번 실패(예: EXCEED_CANCEL_LIMIT)한 뒤 원인이 풀려도 계속 같은 실패가 온다.
+ * 전액 취소는 두 번 해도 두 번째가 ALREADY_CANCELED_PAYMENT 로 끝나 이중 환불이 되지 않는다.
+ */
 export const cancelPayment = (paymentKey: string, cancelReason: string) =>
-  call(`/${encodeURIComponent(paymentKey)}/cancel`, { cancelReason }, `cancel-${paymentKey}`);
+  call(`/${encodeURIComponent(paymentKey)}/cancel`, { cancelReason }, `cancel-${paymentKey}-${Date.now()}`);
