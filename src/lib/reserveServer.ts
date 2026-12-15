@@ -412,6 +412,7 @@ export async function updateReservation(id: number, next: ReservationUpdate) {
   if (isCard && next.status === 'cancelled' && before.payment_key && !before.refunded_at) {
     const r = await cancelPayment(before.payment_key, next.cancelReason ?? '호텔 사정에 의한 예약 취소');
     if (!r.ok && r.data.code !== 'ALREADY_CANCELED_PAYMENT') {
+      console.error('[updateReservation] 토스 환불 실패', before.code, r.status, r.data.code, r.data.message);
       throw new ReserveError(`환불에 실패했습니다: ${r.data.message ?? r.status}. 토스페이먼츠 상점관리자에서 확인해 주세요`, 502);
     }
     await sql`UPDATE web_reservations SET refunded_at = now() WHERE id = ${id}`;
