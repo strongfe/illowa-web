@@ -7,7 +7,8 @@
 // ═══════════════════════════════════════════════════════════════
 
 import {
-  RESERVE_ROOMS, DAESIL_START_TIMES, DAESIL_MIN_MINUTES, BOOKABLE_DAYS, SAT_OPEN, type DaesilPlan, type ReserveRoom,
+  RESERVE_ROOMS, DAESIL_START_TIMES, DAESIL_MIN_MINUTES, BOOKABLE_DAYS, MAX_STAY_NIGHTS, SAT_OPEN, type DaesilPlan,
+  type ReserveRoom,
 } from '@/data/reserveConfig';
 
 export type Mode = 'stay' | 'daesil';
@@ -172,7 +173,11 @@ export function validateDates(mode: Mode, checkIn: string, checkOut: string, tod
     if (!isDateKey(checkOut)) return '퇴실일이 올바르지 않습니다';
     const n = nightsBetween(checkIn, checkOut);
     if (n < 1) return '퇴실일은 입실일 다음 날 이후여야 합니다';
-    if (n > 14) return '14박 이하로 예약해 주세요';
+    if (n > MAX_STAY_NIGHTS) {
+      return MAX_STAY_NIGHTS === 1
+        ? '현재 1박만 예약할 수 있습니다. 2박 이상은 호텔(031-464-9661)로 문의해 주세요'
+        : `${MAX_STAY_NIGHTS}박 이하로 예약해 주세요`;
+    }
     // 서비스 제공기간(결제일 ~ 퇴실일)을 최대 BOOKABLE_DAYS 일로 맞춘다 (PG 심사 기재 항목)
     if (checkOut > addDays(today, BOOKABLE_DAYS)) return `퇴실일은 오늘부터 ${BOOKABLE_DAYS}일 이내여야 합니다`;
   }

@@ -18,7 +18,7 @@ import TossWidget, { TOSS_CLIENT_KEY } from '@/components/reserve/TossWidget';
 import {
   ArrowLeft, CalendarDays, Car, ChevronLeft, ChevronRight, Clock, Footprints, Moon, Sun, X, CheckCircle2,
 } from 'lucide-react';
-import { DAESIL_START_TIMES, BOOKABLE_DAYS, CANCEL_POLICY } from '@/data/reserveConfig';
+import { DAESIL_START_TIMES, BOOKABLE_DAYS, CANCEL_POLICY, MAX_STAY_NIGHTS } from '@/data/reserveConfig';
 import {
   RESERVE_ROOMS, PHONE_RE, WEEK, addDays, daesilPlan, daesilTimeOptions, fmtDay, fmtDuration, formatPhone,
   isPastTime, isSellable, nightsBetween, priceOf, slotOf, todayKST, won,
@@ -480,7 +480,13 @@ function CalendarSheet({
       setStart(k);
       return;
     }
-    if (!start || end || k <= start) {
+    // 1박만 판매할 때는 입실일만 누르면 퇴실일이 다음 날로 정해진다
+    if (MAX_STAY_NIGHTS === 1) {
+      setStart(k);
+      setEnd(addDays(k, 1));
+      return;
+    }
+    if (!start || end || k <= start || k > addDays(start, MAX_STAY_NIGHTS)) {
       setStart(k);
       setEnd(null);
     } else {
@@ -503,9 +509,14 @@ function CalendarSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-200">
-          <h3 className="text-[16px] font-bold">{mode === 'stay' ? '입실일 · 퇴실일 선택' : '이용일 선택'}</h3>
+          <h3 className="text-[16px] font-bold">{mode === 'stay' ? (MAX_STAY_NIGHTS === 1 ? '입실일 선택 (1박)' : '입실일 · 퇴실일 선택') : '이용일 선택'}</h3>
           <button onClick={onClose} aria-label="닫기"><X size={22} /></button>
         </div>
+        {mode === 'stay' && MAX_STAY_NIGHTS < 14 && (
+          <p className="bg-amber-50 px-4 py-2 text-[12px] text-amber-800">
+            현재 홈페이지에서는 {MAX_STAY_NIGHTS === 1 ? '1박만' : `최대 ${MAX_STAY_NIGHTS}박까지`} 예약할 수 있습니다. 더 긴 숙박은 호텔(031-464-9661)로 문의해 주세요.
+          </p>
+        )}
         <div className="grid grid-cols-7 px-4 pt-2 text-center text-xs text-neutral-500">
           {WEEK.map((w, i) => (
             <span key={w} className={i === 0 ? 'text-red-500' : i === 6 ? 'text-blue-500' : ''}>{w}</span>

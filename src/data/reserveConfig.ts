@@ -129,5 +129,8 @@ export const TRANSFER_DEADLINE_MINUTES = 120;
 /** 예약 가능 기간 (오늘부터 N일) */
 export const BOOKABLE_DAYS = 60;
 
+/** 숙박 최대 박수 (2026-12-15 연말 오버부킹 방지로 1박만, 원래 14). 2박 이상은 호텔 전화 문의 */
+export const MAX_STAY_NIGHTS = 1;
+
 // 취소·환불 규정 — 홈페이지 환불정책 페이지(/refund)와 같은 원본을 쓴다
 export const CANCEL_POLICY = REFUND_POLICY.ko;
